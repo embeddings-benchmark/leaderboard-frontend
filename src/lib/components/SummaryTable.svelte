@@ -117,6 +117,7 @@
 </script>
 
 <script lang="ts">
+	import { corpusMode, corpusModeLabel, isVidoreV3 } from '$lib/corpus-modalities';
 	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import {
@@ -580,9 +581,16 @@
 	// Non-custom-group header cells span both header rows when the custom-group
 	// row exists, so its extra height lands only on the aggregated columns.
 	let cgRowspan = $derived(showCustomGroups ? 2 : undefined);
+	let showCorpusMode = $derived(isVidoreV3(summary.benchmarkName));
 </script>
 
 <div class="summary">
+	{#if showCorpusMode}
+		<p class="muted">
+			One run per model, ranked by mean score across the selected tasks. Unspecified corpus inputs
+			appear only in Overall.
+		</p>
+	{/if}
 	<div class="tbl-scroll" use:stickyHScroll>
 		<table class="tbl summary-table" use:stickyHead>
 			<caption class="sr-only">Model leaderboard</caption>
@@ -593,7 +601,9 @@
 						class="sticky-left rank-head"
 						rowspan={cgRowspan}
 						data-tip-title={INFO.rank.title}
-						data-tip={INFO.rank.text}
+						data-tip={showCorpusMode
+							? 'Models are ranked by mean score across the selected tasks. Overall chooses each model’s best complete run; a corpus filter restricts the eligible runs.'
+							: INFO.rank.text}
 						onpointerenter={showTip}
 						onpointerleave={hideTip}
 						onfocusin={showTip}
@@ -624,6 +634,9 @@
 							<span class="ind" class:on={sort.key === 'model'}>{sort.icon('model')}</span>
 						</button>
 					</th>
+					{#if showCorpusMode}
+						<th scope="col" rowspan={cgRowspan}>Corpus inputs</th>
+					{/if}
 					<th
 						scope="col"
 						class="tbl-num"
@@ -853,11 +866,16 @@
 						>
 							<ModelCellName
 								model={row.model}
-								experiments={row.experiments}
-								requiredModalities={benchmarkModalities}
+								experiments={showCorpusMode ? null : row.experiments}
+								requiredModalities={showCorpusMode
+									? corpusMode(row)?.split('+')
+									: benchmarkModalities}
 								pareto={summary.paretoModels?.has(rid) ?? false}
 							/>
 						</th>
+						{#if showCorpusMode}
+							<td>{corpusModeLabel(corpusMode(row) ?? 'Unspecified')}</td>
+						{/if}
 						<td class="tbl-num param-cell" data-model-type={row.model.modelType}>
 							{fmtParamsValue(row.totalParamsB)}{#if fmtParamsUnit(row.totalParamsB)}<span
 									class="unit">{fmtParamsUnit(row.totalParamsB)}</span

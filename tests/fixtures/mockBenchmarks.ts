@@ -180,7 +180,13 @@ const MTEB_FRA = makeBenchmark({ name: 'MTEB(fra, v1)' });
 
 const RTEB_BETA = makeBenchmark({ name: 'RTEB(beta)' });
 const RTEB_ENG = makeBenchmark({ name: 'RTEB(eng, beta)' });
-const VIDORE_V3 = makeBenchmark({ name: 'ViDoRe(v3)' });
+const VIDORE_V3 = makeBenchmark({
+	name: 'ViDoRe(v3)',
+	languageView: ['English', 'French'],
+	tasks: ['VidoreMockHR', 'VidoreMockFinance'],
+	taskTypes: ['Retrieval'],
+	modalities: ['image', 'text']
+});
 const JINA_VDR = makeBenchmark({ name: 'JinaVDR' });
 const VIDORE_V1V2 = makeBenchmark({ name: 'ViDoRe(v1&v2)' });
 

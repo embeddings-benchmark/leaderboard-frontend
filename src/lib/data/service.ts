@@ -191,11 +191,15 @@ export async function loadSummary(
 /** Per-(model, language) mean main_score; empty rows when no per-language data exists. */
 export async function loadPerLanguage(
 	benchmarkName: string,
-	fetchFn?: FetchFn
+	fetchFn?: FetchFn,
+	tasks?: readonly string[]
 ): Promise<BenchmarkPerLanguage> {
 	if (!API) throw noApiError('loadPerLanguage');
+	const params = new URLSearchParams();
+	for (const task of [...new Set(tasks)].sort()) params.append('tasks', task);
+	const query = params.size ? `?${params}` : '';
 	return cachedHttp<BenchmarkPerLanguage>(
-		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language`,
+		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language${query}`,
 		fetchFn
 	);
 }
