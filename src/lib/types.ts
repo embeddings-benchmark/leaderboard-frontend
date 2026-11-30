@@ -245,6 +245,9 @@ export interface SummaryRow {
 	// `model.name`, distinguished only by `experiments`. Frontend may badge
 	// or filter these as ablations without affecting the rest of the schema.
 	experiments?: Record<string, unknown> | null;
+	/** Opaque API run identity; includes revision for explicit modality runs. */
+	experimentId?: string | null;
+	modelRevision?: string | null;
 }
 
 export interface BenchmarkSummary {
@@ -284,6 +287,9 @@ export interface BenchmarkPerLanguageRow {
 	modelName: string;
 	scoresByLanguage: Record<string, number>;
 	experiments?: Record<string, unknown> | null;
+	/** Opaque API run identity; includes revision for explicit modality runs. */
+	experimentId?: string | null;
+	modelRevision?: string | null;
 }
 export interface BenchmarkPerLanguage {
 	benchmarkName: string;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { corpusMode, corpusModeLabel, isVidoreV3 } from '$lib/corpus-modalities';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -245,6 +246,7 @@
 			'Rank',
 			'Model',
 			'Experiment',
+			...(isVidoreV3(s.benchmarkName) ? ['Corpus inputs', 'Experiment ID', 'Model revision'] : []),
 			'Model Type',
 			'Open Weights',
 			'Instruction Tuned',
@@ -277,6 +279,13 @@
 				row.rank,
 				m.name,
 				experimentLabel(row.experiments),
+				...(isVidoreV3(s.benchmarkName)
+					? [
+							corpusModeLabel(corpusMode(row) ?? 'Unspecified'),
+							row.experimentId ?? null,
+							row.modelRevision ?? null
+						]
+					: []),
 				m.modelType,
 				bool(m.openWeights),
 				bool(m.instructionTuned),

@@ -1,5 +1,9 @@
 <script lang="ts">
+	import { corpusModeLabel } from '$lib/corpus-modalities';
 	import { untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+
+	const noCorpusModeSelected = new SvelteSet<string>();
 	import {
 		filters,
 		MODEL_MODALITIES,
@@ -434,7 +438,9 @@
 		{#if !hideExperiments}
 			<div class="group">
 				<Switch
-					label="Hide experiment variants"
+					label={filters.availableCorpusModes.length
+						? 'Hide other experiment variants'
+						: 'Hide experiment variants'}
 					checked={filters.excludeExperiments}
 					onChange={(v) => (filters.excludeExperiments = v)}
 				/>
@@ -491,6 +497,29 @@
 			/>
 		{/if}
 	{/snippet}
+
+	{#if !hideScope && filters.availableCorpusModes.length > 0}
+		<section class="block" aria-label="Corpus modalities">
+			<div class="block-body">
+				<FilterFacet
+					label="Corpus modalities"
+					pillClass="corpus-mode"
+					items={filters.availableCorpusModes}
+					picked={filters.corpusModes.size === 1 ? filters.corpusModes : noCorpusModeSelected}
+					onToggle={filters.toggleCorpusMode}
+					onToggleAll={() => filters.setAll('corpusModes', filters.availableCorpusModes, true)}
+					allSelected={filters.corpusModes.size === filters.availableCorpusModes.length}
+					toggleAllLabel="Overall"
+					toggleAllDisabled={filters.corpusModes.size === filters.availableCorpusModes.length}
+					pillLabel={corpusModeLabel}
+				/>
+				<p class="muted">
+					Select one corpus mode. Click it again for Overall. The best complete run per model is
+					selected for the current task and language filters.
+				</p>
+			</div>
+		</section>
+	{/if}
 
 	{#if flatModel}
 		<!-- Flat layout: model filters render inline. Used on /models
@@ -644,6 +673,12 @@
 </HoverPortal>
 
 <style>
+	.block :global(.corpus-mode:has(input:checked)) {
+		background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+		border-color: var(--primary);
+		color: var(--primary);
+	}
+
 	.filter-content {
 		padding: 12px 14px 28px;
 		display: flex;

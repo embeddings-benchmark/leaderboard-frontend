@@ -222,8 +222,10 @@ export function serializeExperimentValue(value: unknown): string {
 
 export function rowId(row: {
 	model: { name: string };
+	experimentId?: string | null;
 	experiments?: Record<string, unknown> | null;
 }): string {
+	if (row.experimentId) return `${row.model.name}::${row.experimentId}`;
 	const exp = row.experiments;
 	if (!exp) return row.model.name;
 	const keys = Object.keys(exp);

@@ -12,7 +12,7 @@
 	import ModelHoverPortal from './ModelHoverPortal.svelte';
 	import PinButton from './PinButton.svelte';
 	import SortHeader from './SortHeader.svelte';
-	import { onMount } from 'svelte';
+	import { isVidoreV3 } from '$lib/corpus-modalities';
 
 	// Real per-(model, experiment variant, language) scores from
 	// `/v1/benchmarks/{name}/per-language`. Lazy-fetched on tab mount so
@@ -29,18 +29,18 @@
 		if (data) {
 			for (const r of data.rows) {
 				m.set(
-					rowId({ model: { name: r.modelName }, experiments: r.experiments }),
+					rowId({
+						model: { name: r.modelName },
+						experiments: r.experiments,
+						experimentId: r.experimentId
+					}),
 					r.scoresByLanguage
 				);
 			}
 		}
 		return m;
 	});
-	onMount(() => {
-		loadPerLanguage(summary.benchmarkName).then((d) => {
-			data = d;
-		});
-	});
+
 	function langScore(row: SummaryRow, lang: string): number | null {
 		const v = scoresByModel.get(rowId(row))?.[lang];
 		return typeof v === 'number' ? v * 100 : null;
@@ -75,6 +75,28 @@
 		benchmarkModalities?: string[];
 	}
 	let { summary, languageView, active = true, benchmarkModalities = undefined }: Props = $props();
+
+	let loadError = $state(false);
+	// A task-scope change must invalidate the request as well as the table rows.
+	let requestScope = $derived(JSON.stringify([summary.benchmarkName, [...summary.tasks].sort()]));
+	$effect(() => {
+		const [name, tasks] = JSON.parse(requestScope) as [string, string[]];
+		let cancelled = false;
+		data = null;
+		loadError = false;
+		if (tasks.length) {
+			loadPerLanguage(name, undefined, isVidoreV3(name) ? tasks : undefined)
+				.then((result) => {
+					if (!cancelled) data = result;
+				})
+				.catch(() => {
+					if (!cancelled) loadError = true;
+				});
+		}
+		return () => {
+			cancelled = true;
+		};
+	});
 
 	let LANGUAGES = $derived.by(() => {
 		if (languageView === 'all') {
@@ -190,6 +212,8 @@
 		return { headers, rows };
 	}
 </script>
+
+{#if loadError}<p role="status">Could not load per-language scores. Reload to try again.</p>{/if}
 
 <div class="wrap">
 	<p class="muted head-note">

@@ -418,3 +418,79 @@ describe('applyFilters: Pareto frontier', () => {
 		expect([...out.paretoModels!]).toEqual(['org/B']);
 	});
 });
+
+describe('ViDoRe corpus modality selection', () => {
+	function vidore(): BenchmarkSummary {
+		const taskMeta = ['T1', 'T2'].map((name, i) =>
+			makeTask(name, 'Retrieval', { isPublic: i === 0 })
+		);
+		const model = makeModel('org/A');
+		const row = (mode: string[], scores: Record<string, number>) => ({
+			...makeRow(1, model, scores, { Retrieval: 0.5 }),
+			experiments: { corpus_modalities: mode }
+		});
+		return {
+			benchmarkName: 'ViDoRe(v3)',
+			tasks: ['T1', 'T2'],
+			taskTypes: ['Retrieval'],
+			tasksMeta: taskMeta,
+			aggregations: ['mean_task', 'public_private'],
+			rows: [
+				row(['text'], { T1: 0.9, T2: 0.3 }),
+				row(['image'], { T1: 0.6, T2: 0.8 }),
+				row(['image', 'text'], { T1: 0.7, T2: 0.6 }),
+				row(['image', 'text'], { T1: 1.0 }),
+				{ ...row(['text'], { T1: 0.5, T2: 0.5 }), experiments: null }
+			]
+		};
+	}
+	it('chooses one complete experiment, without taking per-task maxima', () => {
+		const summary = vidore();
+		filters.initFor(summary);
+		const rows = applyFilters(summary).rows;
+		expect(rows).toHaveLength(1);
+		expect(rows[0].experiments?.corpus_modalities).toEqual(['image']);
+		expect(rows[0].meanTask).toBeCloseTo(0.7);
+		expect(rows[0].meanPublic).toBeCloseTo(0.6);
+		expect(rows[0].meanPrivate).toBeCloseTo(0.8);
+	});
+	it('reselects the best experiment when task scope changes', () => {
+		const summary = vidore();
+		summary.rows.splice(3, 1);
+		filters.initFor(summary);
+		filters.tasks.delete('T2');
+		const rows = applyFilters(summary).rows;
+		expect(rows).toHaveLength(1);
+		expect(rows[0].experiments?.corpus_modalities).toEqual(['text']);
+		expect(rows[0].meanTask).toBeCloseTo(0.9);
+	});
+	it('selects one mode, switches modes, and toggles back to overall', () => {
+		const summary = vidore();
+		filters.initFor(summary);
+		filters.toggleCorpusMode('text');
+		expect([...filters.corpusModes]).toEqual(['text']);
+		expect(applyFilters(summary).rows[0].meanTask).toBeCloseTo(0.6);
+		filters.toggleCorpusMode('image');
+		expect([...filters.corpusModes]).toEqual(['image']);
+		expect(applyFilters(summary).rows[0].meanTask).toBeCloseTo(0.7);
+		filters.toggleCorpusMode('image+text');
+		expect([...filters.corpusModes]).toEqual(['image+text']);
+		expect(applyFilters(summary).rows[0].meanTask).toBeCloseTo(0.65);
+		filters.initFor(summary);
+		expect([...filters.corpusModes]).toEqual(['image+text']);
+		filters.toggleCorpusMode('image+text');
+		expect(filters.corpusModes.size).toBe(3);
+		expect(applyFilters(summary).rows).toHaveLength(1);
+		expect(applyFilters(summary).rows[0].meanTask).toBeCloseTo(0.7);
+	});
+	it('requires complete tasks even when languages are narrowed', () => {
+		const summary = vidore();
+		summary.rows = [summary.rows[3]];
+		summary.tasksMeta.forEach((task) => {
+			task.languages = ['English', 'French'];
+		});
+		filters.initFor(summary);
+		filters.languages.delete('French');
+		expect(applyFilters(summary).rows).toHaveLength(0);
+	});
+});
