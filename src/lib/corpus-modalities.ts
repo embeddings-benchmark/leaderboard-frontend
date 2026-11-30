@@ -18,6 +18,16 @@ export function corpusMode(row: Pick<SummaryRow, 'experiments'>): CorpusMode | n
 	return [...new Set(values)].sort().join('+') as CorpusMode;
 }
 
+// Match ViDoRe's mean-task/public/private ordering in the API.
+function compareScores(a: SummaryRow, b: SummaryRow): number {
+	return (
+		b.meanTask! - a.meanTask! ||
+		(b.meanPublic ?? -Infinity) - (a.meanPublic ?? -Infinity) ||
+		(b.meanPrivate ?? -Infinity) - (a.meanPrivate ?? -Infinity) ||
+		0
+	);
+}
+
 /** Select a whole experiment per model after task/language/model filtering. */
 export function bestCorpusRows(
 	rows: SummaryRow[],
@@ -50,15 +60,15 @@ export function bestCorpusRows(
 		const previous = best.get(row.model.name);
 		if (
 			!previous ||
-			candidate.meanTask! > previous.meanTask! ||
-			(candidate.meanTask === previous.meanTask && rowId(candidate) < rowId(previous))
+			compareScores(candidate, previous) < 0 ||
+			(compareScores(candidate, previous) === 0 && rowId(candidate) < rowId(previous))
 		) {
 			best.set(row.model.name, candidate);
 		}
 	}
 	let rank = 0;
 	return [...best.values()]
-		.sort((a, b) => b.meanTask! - a.meanTask! || a.model.name.localeCompare(b.model.name))
+		.sort((a, b) => compareScores(a, b) || a.model.name.localeCompare(b.model.name))
 		.map((row, i, sorted) => {
 			if (i === 0 || sorted[i - 1].meanTask !== row.meanTask) rank = i + 1;
 			return { ...row, rank };

@@ -47,6 +47,15 @@ describe('corpus run selection', () => {
 		expect(selected.map((row) => row.rank)).toEqual([1, 1, 3]);
 		expect(bestCorpusRows([a], [], modes)).toEqual([]);
 	});
+	it('uses public and private means to break equal task means, as the API does', () => {
+		const higherPublic = run('Z', 'z', ['text'], { A: 0.9, B: 0.3 });
+		const lowerPublic = run('Z', 'a', ['image'], { A: 0.6, B: 0.6 });
+		expect(bestCorpusRows([lowerPublic, higherPublic], tasks, modes)[0].experimentId).toBe('z');
+		const otherModel = { ...lowerPublic, model: { ...lowerPublic.model, name: 'A' } };
+		const rows = bestCorpusRows([otherModel, higherPublic], tasks, modes);
+		expect(rows.map((r) => r.model.name)).toEqual(['Z', 'A']);
+		expect(rows.map((r) => r.rank)).toEqual([1, 1]);
+	});
 	it('recognizes exact corpus combinations and text query configurations only', () => {
 		expect(corpusMode({ experiments: { corpus_modalities: ['text', 'image'] } })).toBe(
 			'image+text'
