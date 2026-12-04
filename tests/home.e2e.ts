@@ -42,3 +42,10 @@ test('top nav links route to the matching index pages', async ({ page }) => {
 	await page.getByRole('link', { name: /MTEB/, exact: false }).first().click();
 	await expect(page).toHaveURL(/\/(?:\?.*)?$/);
 });
+
+test('home page features MTEB(Multilingual, v2.1)', async ({ page }) => {
+	await page.goto('/');
+	await expect(page.locator('a[href$="/benchmark/MTEB-Multilingual-v2.1"]').first()).toBeVisible({
+		timeout: 10_000
+	});
+});

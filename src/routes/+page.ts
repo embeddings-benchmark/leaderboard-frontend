@@ -12,7 +12,7 @@ export interface Primary {
 }
 
 const PRIMARIES: readonly Primary[] = [
-	{ key: 'multilingual', label: 'General', preferred: 'MTEB(Multilingual, v2)' },
+	{ key: 'multilingual', label: 'General', preferred: 'MTEB(Multilingual, v2.1)' },
 	{ key: 'retrieval', label: 'Retrieval', preferred: 'RTEB(beta)' },
 	{ key: 'english', label: 'General', preferred: 'MTEB(eng, v2)' }
 ];

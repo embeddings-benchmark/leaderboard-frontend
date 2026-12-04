@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  # Nightly rebuild: detail pages and the slug index are prerendered from the
+  # API, so benchmarks / tasks / models added since the last push 404 until the
+  # site is rebuilt.
+  schedule:
+    - cron: '0 3 * * *'
 
 permissions:
   contents: read
