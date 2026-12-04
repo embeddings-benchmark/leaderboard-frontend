@@ -95,7 +95,7 @@ function makeBenchmark(partial: Partial<Benchmark> & { name: string }): Benchmar
 	};
 }
 
-const MTEB_MULTILINGUAL_V2_1 = makeBenchmark({
+const MTEB_MULTILINGUAL_V2 = makeBenchmark({
 	name: 'MTEB(Multilingual, v2.1)',
 	displayName: 'MTEB(Multilingual, v2.1)',
 	description:
@@ -105,7 +105,7 @@ const MTEB_MULTILINGUAL_V2_1 = makeBenchmark({
 	// Mirrors upstream `Benchmark.language_view` so e2e can deep-link
 	// into ?tab=perf_language without a live backend.
 	languageView: ['English', 'Chinese', 'Hindi', 'Spanish', 'French', 'Arabic', 'Russian', 'German'],
-	tasks: Array.from({ length: 121 }, (_, i) => `Task_${i + 1}`),
+	tasks: Array.from({ length: 132 }, (_, i) => `Task_${i + 1}`),
 	domains: COMMON_DOMAINS,
 	modalities: ['text'],
 	taskTypes: [
@@ -125,14 +125,6 @@ const MTEB_MULTILINGUAL_V2_1 = makeBenchmark({
   journal={arXiv preprint arXiv:2502.13595},
   year={2025}
 }`
-});
-
-// Superseded by v2.1: off-menu, but still reachable by URL (like the backend).
-const MTEB_MULTILINGUAL_V2 = makeBenchmark({
-	...MTEB_MULTILINGUAL_V2_1,
-	name: 'MTEB(Multilingual, v2)',
-	displayName: 'MTEB(Multilingual, v2)',
-	newVersion: ['MTEB(Multilingual, v2.1)']
 });
 
 const MTEB_ENG_V2 = makeBenchmark({
@@ -268,10 +260,10 @@ const LMEB = makeBenchmark({
 });
 const BRIGHT = makeBenchmark({ name: 'BRIGHT' });
 
-// Dedicated superseded/current pair for `benchmark-version.visual.ts` and
-// `cards.visual.ts`. Off the
-// menu and used nowhere else, so changes to the other fixtures never move the
-// screenshot baselines. Every field the hero renders is pinned here.
+// Dedicated superseded/current pair for the visual tests and the newer-version
+// banner e2e test. Off the menu and used nowhere else, so changes to the other
+// fixtures never move the screenshot baselines. Every field the hero renders
+// is pinned here.
 const VISUAL_BENCH_FIELDS = {
 	description: 'Fixed description for the newer-version screenshot tests.',
 	reference: undefined,
@@ -296,7 +288,6 @@ const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
 
 export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 	[
-		MTEB_MULTILINGUAL_V2_1,
 		MTEB_MULTILINGUAL_V2,
 		MTEB_ENG_V2,
 		HUME_V1,
@@ -339,14 +330,14 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 	].map((b) => [b.name, b])
 );
 
-export const DEFAULT_BENCHMARK_NAME = MTEB_MULTILINGUAL_V2_1.name;
+export const DEFAULT_BENCHMARK_NAME = MTEB_MULTILINGUAL_V2.name;
 
 export const BENCHMARK_MENU: MenuEntry[] = [
 	{
 		name: 'General Purpose',
 		open: true,
 		children: [
-			MTEB_MULTILINGUAL_V2_1,
+			MTEB_MULTILINGUAL_V2,
 			MTEB_ENG_V2,
 			HUME_V1,
 			{

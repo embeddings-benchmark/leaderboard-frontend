@@ -4,7 +4,7 @@ import { buildSlugIndex, modelPath, slug, type SlugIndex } from '$lib/format';
 import { PUBLIC_API_URL } from '$env/static/public';
 import {
 	flattenMenu,
-	isBenchmark,
+	replaceMenuLeaves,
 	type Benchmark,
 	type BenchmarkLeaders,
 	type BenchmarkPerLanguage,
@@ -166,10 +166,15 @@ export async function loadBenchmarkMenu(fetchFn?: FetchFn): Promise<MenuEntry[]>
 	return swapped;
 }
 
-/** Replaces each `MENU_SWAPS` leaf by its newer version; keeps it when that fails to load. */
+/**
+ * Applies `MENU_SWAPS`, keeping the old version wherever the newer one fails
+ * to load. A partial result isn't kept, so the next call retries the swap.
+ */
 async function swapMenuEntries(menu: MenuEntry[], fetchFn?: FetchFn): Promise<MenuEntry[]> {
 	const present = new Set(flattenMenu(menu).map((b) => b.name));
-	const targets = Object.entries(MENU_SWAPS).filter(([from]) => present.has(from));
+	const targets = Object.entries(MENU_SWAPS).filter(
+		([from, to]) => present.has(from) && !present.has(to)
+	);
 	if (!targets.length) return menu;
 	const loaded = await Promise.all(
 		targets.map(([from, to]) =>
@@ -180,12 +185,8 @@ async function swapMenuEntries(menu: MenuEntry[], fetchFn?: FetchFn): Promise<Me
 		)
 	);
 	const repl = new Map(loaded.filter((x) => x !== undefined));
-	if (!repl.size) return menu;
-	const walk = (m: MenuEntry): MenuEntry => ({
-		...m,
-		children: m.children.map((c) => (isBenchmark(c) ? (repl.get(c.name) ?? c) : walk(c)))
-	});
-	return menu.map(walk);
+	if (repl.size < targets.length) swappedMenus.delete(menu);
+	return repl.size ? replaceMenuLeaves(menu, repl) : menu;
 }
 
 /** Flat list of every benchmark, including off-menu and hidden entries. */

@@ -151,6 +151,24 @@ export function flattenMenu(entries: readonly MenuEntry[]): Benchmark[] {
 	return out;
 }
 
+/**
+ * Returns a copy of the menu with each leaf named in `replacements` swapped
+ * for its replacement. A swap whose replacement is already in the menu is
+ * skipped, so a name never appears twice (menu `{#each}` blocks key on it).
+ */
+export function replaceMenuLeaves(
+	entries: readonly MenuEntry[],
+	replacements: ReadonlyMap<string, Benchmark>
+): MenuEntry[] {
+	const present = new Set(flattenMenu(entries).map((b) => b.name));
+	const repl = new Map([...replacements].filter(([, to]) => !present.has(to.name)));
+	const walk = (m: MenuEntry): MenuEntry => ({
+		...m,
+		children: m.children.map((c) => (isBenchmark(c) ? (repl.get(c.name) ?? c) : walk(c)))
+	});
+	return entries.map(walk);
+}
+
 export type ModelType =
 	| 'dense'
 	| 'cross-encoder'

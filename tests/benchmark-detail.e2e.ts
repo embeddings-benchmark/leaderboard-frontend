@@ -86,14 +86,12 @@ test('benchmark alias route fetches summary with the canonical benchmark name', 
 });
 
 test('a superseded benchmark points at its newer version', async ({ page }) => {
-	await page.goto('/benchmark/MTEB-Multilingual-v2/');
+	await page.goto('/benchmark/VisualBench-v1/');
 	const banner = page.getByRole('complementary', { name: 'Newer version available' });
 	await expect(banner).toBeVisible();
-	await banner.getByRole('link', { name: /MTEB\(Multilingual, v2\.1\)/ }).click();
-	await expect(page).toHaveURL(/\/benchmark\/MTEB-Multilingual-v2\.1\/?$/);
-	await expect(
-		page.getByRole('heading', { name: 'MTEB(Multilingual, v2.1)' }).first()
-	).toBeVisible();
+	await banner.getByRole('link', { name: /VisualBench\(v2\)/ }).click();
+	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v2\/?$/);
+	await expect(page.getByRole('heading', { name: 'VisualBench(v2)' }).first()).toBeVisible();
 	// The current version carries no banner.
 	await expect(page.getByRole('complementary', { name: 'Newer version available' })).toHaveCount(0);
 });
