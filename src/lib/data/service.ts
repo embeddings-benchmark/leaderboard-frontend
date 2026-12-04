@@ -2,19 +2,21 @@ import { building } from '$app/environment';
 import { resolve } from '$app/paths';
 import { buildSlugIndex, modelPath, slug, type SlugIndex } from '$lib/format';
 import { PUBLIC_API_URL } from '$env/static/public';
-import type {
-	Benchmark,
-	BenchmarkLeaders,
-	BenchmarkPerLanguage,
-	BenchmarkSummary,
-	MenuEntry,
-	ModelFilters,
-	ModelMeta,
-	ModelScores,
-	TaskDescriptiveStats,
-	TaskFilters,
-	TaskMeta,
-	TaskScores
+import {
+	flattenMenu,
+	isBenchmark,
+	type Benchmark,
+	type BenchmarkLeaders,
+	type BenchmarkPerLanguage,
+	type BenchmarkSummary,
+	type MenuEntry,
+	type ModelFilters,
+	type ModelMeta,
+	type ModelScores,
+	type TaskDescriptiveStats,
+	type TaskFilters,
+	type TaskMeta,
+	type TaskScores
 } from '$lib/types';
 
 // Must use `$env/static/public` — `$env/dynamic/public` requires a runtime
@@ -142,9 +144,48 @@ function enrichModelScores(s: ModelScores): ModelScores {
 	return s;
 }
 
+// Menu entries shown under a newer version than the backend menu lists
+// (upstream: `mteb/benchmarks/_leaderboard_menu.py`). Drop a pair once the
+// backend menu itself lists the newer version.
+const MENU_SWAPS: Readonly<Record<string, string>> = {
+	'MTEB(Europe, v1)': 'MTEB(Europe, v1.1)'
+};
+
+// Keyed by the cached raw menu, so every caller gets the same swapped array
+// (`flattenMenu` caches by array identity).
+const swappedMenus = new WeakMap<MenuEntry[], Promise<MenuEntry[]>>();
+
 export async function loadBenchmarkMenu(fetchFn?: FetchFn): Promise<MenuEntry[]> {
 	if (!API) throw noApiError('loadBenchmarkMenu');
-	return cachedHttp<MenuEntry[]>('/benchmarks/menu', fetchFn);
+	const raw = await cachedHttp<MenuEntry[]>('/benchmarks/menu', fetchFn);
+	let swapped = swappedMenus.get(raw);
+	if (!swapped) {
+		swapped = swapMenuEntries(raw, fetchFn);
+		swappedMenus.set(raw, swapped);
+	}
+	return swapped;
+}
+
+/** Replaces each `MENU_SWAPS` leaf by its newer version; keeps it when that fails to load. */
+async function swapMenuEntries(menu: MenuEntry[], fetchFn?: FetchFn): Promise<MenuEntry[]> {
+	const present = new Set(flattenMenu(menu).map((b) => b.name));
+	const targets = Object.entries(MENU_SWAPS).filter(([from]) => present.has(from));
+	if (!targets.length) return menu;
+	const loaded = await Promise.all(
+		targets.map(([from, to]) =>
+			loadBenchmark(to, fetchFn).then(
+				(b): [string, Benchmark] => [from, b],
+				() => undefined
+			)
+		)
+	);
+	const repl = new Map(loaded.filter((x) => x !== undefined));
+	if (!repl.size) return menu;
+	const walk = (m: MenuEntry): MenuEntry => ({
+		...m,
+		children: m.children.map((c) => (isBenchmark(c) ? (repl.get(c.name) ?? c) : walk(c)))
+	});
+	return menu.map(walk);
 }
 
 /** Flat list of every benchmark, including off-menu and hidden entries. */
@@ -362,4 +403,24 @@ export function loadSlugIndex(
 		p.catch(() => slugIndexes.delete(kind));
 	}
 	return p;
+}
+
+/**
+ * Resolves a slug the prerendered index doesn't know, which happens when the
+ * API gained an entity after the last deploy (`MTEB(Multilingual, v2.1)` →
+ * `MTEB-Multilingual-v2.1`), by rebuilding the index from the live catalog.
+ * Browser only: during the build the prerendered index is already live.
+ * Returns `undefined` when the live catalog doesn't know the slug either.
+ */
+export async function resolveLiveSlug(
+	kind: SlugKind,
+	param: string,
+	fetchFn?: FetchFn
+): Promise<string | undefined> {
+	if (building) return undefined;
+	const index = await buildEntitySlugIndex(kind, fetchFn).catch(() => undefined);
+	const name = index?.[param];
+	// The live index is a superset of the stale one: keep it for later navs.
+	if (index && name !== undefined) slugIndexes.set(kind, Promise.resolve(index));
+	return name;
 }

@@ -4,7 +4,7 @@
 //
 // Reuses the fixtures that used to live in `src/lib/data/` (recovered from
 // git history at 2bd2b80^ and parked under `tests/fixtures/`) so the mock
-// returns realistic shapes — MTEB(eng, v2), MTEB(Multilingual, v2) with
+// returns realistic shapes — MTEB(eng, v2), MTEB(Multilingual, v2.1) with
 // a populated `languageView`, etc.
 
 import { createServer } from 'node:http';
@@ -51,6 +51,18 @@ const MOCK_TASKS: TaskMeta[] = [
 		domains: ['General'],
 		modalities: ['text'],
 		description: 'Mock classification task for e2e'
+	},
+	{
+		// Dedicated to `cards.visual.ts`: used nowhere else, so other fixture
+		// changes never move its screenshot baseline.
+		name: 'VisualTask',
+		type: 'STS',
+		simplifiedType: 'semantic-similarity',
+		languages: ['English', 'Danish'],
+		domains: ['Web'],
+		modalities: ['text'],
+		description: 'Fixed description for the task card screenshot test.',
+		numModels: 12
 	}
 ];
 const MOCK_MODELS: ModelMeta[] = [

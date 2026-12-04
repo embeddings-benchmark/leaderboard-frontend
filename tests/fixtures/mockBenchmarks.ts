@@ -95,9 +95,9 @@ function makeBenchmark(partial: Partial<Benchmark> & { name: string }): Benchmar
 	};
 }
 
-const MTEB_MULTILINGUAL_V2 = makeBenchmark({
-	name: 'MTEB(Multilingual, v2)',
-	displayName: 'MTEB(Multilingual, v2)',
+const MTEB_MULTILINGUAL_V2_1 = makeBenchmark({
+	name: 'MTEB(Multilingual, v2.1)',
+	displayName: 'MTEB(Multilingual, v2.1)',
 	description:
 		'A large-scale multilingual expansion of MTEB known as MMTEB, driven mainly by highly-curated community contributions covering 250+ languages.',
 	reference: 'https://arxiv.org/abs/2502.13595',
@@ -105,7 +105,7 @@ const MTEB_MULTILINGUAL_V2 = makeBenchmark({
 	// Mirrors upstream `Benchmark.language_view` so e2e can deep-link
 	// into ?tab=perf_language without a live backend.
 	languageView: ['English', 'Chinese', 'Hindi', 'Spanish', 'French', 'Arabic', 'Russian', 'German'],
-	tasks: Array.from({ length: 132 }, (_, i) => `Task_${i + 1}`),
+	tasks: Array.from({ length: 121 }, (_, i) => `Task_${i + 1}`),
 	domains: COMMON_DOMAINS,
 	modalities: ['text'],
 	taskTypes: [
@@ -125,6 +125,14 @@ const MTEB_MULTILINGUAL_V2 = makeBenchmark({
   journal={arXiv preprint arXiv:2502.13595},
   year={2025}
 }`
+});
+
+// Superseded by v2.1: off-menu, but still reachable by URL (like the backend).
+const MTEB_MULTILINGUAL_V2 = makeBenchmark({
+	...MTEB_MULTILINGUAL_V2_1,
+	name: 'MTEB(Multilingual, v2)',
+	displayName: 'MTEB(Multilingual, v2)',
+	newVersion: ['MTEB(Multilingual, v2.1)']
 });
 
 const MTEB_ENG_V2 = makeBenchmark({
@@ -171,7 +179,12 @@ const MTEB_MEDICAL = makeBenchmark({ name: 'MTEB(Medical, v1)' });
 const CHEM_TEB = makeBenchmark({ name: 'ChemTEB' });
 const COREB = makeBenchmark({ name: 'CoREB(v1)' });
 
-const MTEB_EUROPE = makeBenchmark({ name: 'MTEB(Europe, v1)' });
+// The backend menu still lists v1; `loadBenchmarkMenu` swaps in v1.1.
+const MTEB_EUROPE = makeBenchmark({
+	name: 'MTEB(Europe, v1)',
+	newVersion: ['MTEB(Europe, v1.1)']
+});
+const MTEB_EUROPE_V1_1 = makeBenchmark({ name: 'MTEB(Europe, v1.1)' });
 const MTEB_INDIC = makeBenchmark({ name: 'MTEB(Indic, v1)' });
 const MTEB_SCAND = makeBenchmark({ name: 'MTEB(Scandinavian, v1)' });
 const MTEB_CMN = makeBenchmark({ name: 'MTEB(cmn, v1)' });
@@ -255,11 +268,35 @@ const LMEB = makeBenchmark({
 });
 const BRIGHT = makeBenchmark({ name: 'BRIGHT' });
 
+// Dedicated superseded/current pair for `benchmark-version.visual.ts` and
+// `cards.visual.ts`. Off the
+// menu and used nowhere else, so changes to the other fixtures never move the
+// screenshot baselines. Every field the hero renders is pinned here.
+const VISUAL_BENCH_FIELDS = {
+	description: 'Fixed description for the newer-version screenshot tests.',
+	reference: undefined,
+	citation: undefined,
+	icon: undefined,
+	languages: ['eng-Latn', 'dan-Latn'],
+	taskTypes: ['Classification', 'Retrieval'],
+	tasks: ['VisualTaskA', 'VisualTaskB', 'VisualTaskC'],
+	domains: ['Web'],
+	modalities: ['text'],
+	numModels: 24
+} satisfies Partial<Benchmark>;
+const VISUAL_BENCH_V1 = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualBench(v1)',
+	newVersion: ['VisualBench(v2)']
+});
+const VISUAL_BENCH_V2 = makeBenchmark({ ...VISUAL_BENCH_FIELDS, name: 'VisualBench(v2)' });
+
 const BEIR = makeBenchmark({ name: 'BEIR' });
 const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
 
 export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 	[
+		MTEB_MULTILINGUAL_V2_1,
 		MTEB_MULTILINGUAL_V2,
 		MTEB_ENG_V2,
 		HUME_V1,
@@ -275,6 +312,7 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		CHEM_TEB,
 		COREB,
 		MTEB_EUROPE,
+		MTEB_EUROPE_V1_1,
 		MTEB_INDIC,
 		MTEB_SCAND,
 		MTEB_CMN,
@@ -295,18 +333,20 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		LMEB,
 		BRIGHT,
 		BEIR,
-		NANO_BEIR
+		NANO_BEIR,
+		VISUAL_BENCH_V1,
+		VISUAL_BENCH_V2
 	].map((b) => [b.name, b])
 );
 
-export const DEFAULT_BENCHMARK_NAME = MTEB_MULTILINGUAL_V2.name;
+export const DEFAULT_BENCHMARK_NAME = MTEB_MULTILINGUAL_V2_1.name;
 
 export const BENCHMARK_MENU: MenuEntry[] = [
 	{
 		name: 'General Purpose',
 		open: true,
 		children: [
-			MTEB_MULTILINGUAL_V2,
+			MTEB_MULTILINGUAL_V2_1,
 			MTEB_ENG_V2,
 			HUME_V1,
 			{
@@ -322,14 +362,17 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 				children: [MTEB_CODE, MTEB_LAW, MTEB_MEDICAL, CHEM_TEB, COREB]
 			},
 			{
-				name: 'Language-specific',
-				children: [MTEB_EUROPE, MTEB_INDIC, MTEB_SCAND, MTEB_CMN, MTEB_DEU, MTEB_FRA]
-			},
-			{
 				name: 'Miscellaneous',
 				children: []
 			}
 		]
+	},
+	// Mirrors the live backend: per-language leaderboards are a top-level
+	// section, so the home page renders them as cards.
+	{
+		name: 'Language',
+		open: true,
+		children: [MTEB_EUROPE, MTEB_INDIC, MTEB_SCAND, MTEB_CMN, MTEB_DEU, MTEB_FRA]
 	},
 	{
 		name: 'Retrieval',

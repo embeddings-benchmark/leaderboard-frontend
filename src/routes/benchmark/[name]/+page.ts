@@ -4,7 +4,13 @@ import { error, redirect } from '@sveltejs/kit';
 import { building } from '$app/environment';
 import { resolve } from '$app/paths';
 import type { EntryGenerator, PageLoad } from './$types';
-import { HttpError, loadBenchmark, loadBenchmarks, loadSlugIndex } from '$lib/data/service';
+import {
+	HttpError,
+	loadBenchmark,
+	loadBenchmarks,
+	loadSlugIndex,
+	resolveLiveSlug
+} from '$lib/data/service';
 import { resolveSlugParam, slug } from '$lib/format';
 import type { Benchmark } from '$lib/types';
 
@@ -40,8 +46,12 @@ export const load: PageLoad = async ({
 		redirect(308, resolve('/benchmark/[name]', { name: to }) + untrack(() => url.search));
 	}
 	// Unknown params fall through to the API, which also resolves aliases.
-	const benchmark = await loadBenchmark(name, fetch).catch((e) => {
+	// A slug the API doesn't know may belong to a benchmark added after the
+	// last deploy, so retry against the live catalog before giving up.
+	const benchmark = await loadBenchmark(name, fetch).catch(async (e) => {
 		if (e instanceof HttpError && e.status === 404) {
+			const live = await resolveLiveSlug('benchmarks', name, fetch);
+			if (live !== undefined) return loadBenchmark(live, fetch);
 			error(404, `Benchmark "${name}" not found`);
 		}
 		throw e;
