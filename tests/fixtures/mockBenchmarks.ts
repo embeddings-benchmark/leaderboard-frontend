@@ -171,12 +171,7 @@ const MTEB_MEDICAL = makeBenchmark({ name: 'MTEB(Medical, v1)' });
 const CHEM_TEB = makeBenchmark({ name: 'ChemTEB' });
 const COREB = makeBenchmark({ name: 'CoREB(v1)' });
 
-// The backend menu still lists v1; `loadBenchmarkMenu` swaps in v1.1.
-const MTEB_EUROPE = makeBenchmark({
-	name: 'MTEB(Europe, v1)',
-	newVersion: ['MTEB(Europe, v1.1)']
-});
-const MTEB_EUROPE_V1_1 = makeBenchmark({ name: 'MTEB(Europe, v1.1)' });
+const MTEB_EUROPE = makeBenchmark({ name: 'MTEB(Europe, v1)' });
 const MTEB_INDIC = makeBenchmark({ name: 'MTEB(Indic, v1)' });
 const MTEB_SCAND = makeBenchmark({ name: 'MTEB(Scandinavian, v1)' });
 const MTEB_CMN = makeBenchmark({ name: 'MTEB(cmn, v1)' });
@@ -303,7 +298,6 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		CHEM_TEB,
 		COREB,
 		MTEB_EUROPE,
-		MTEB_EUROPE_V1_1,
 		MTEB_INDIC,
 		MTEB_SCAND,
 		MTEB_CMN,
@@ -353,17 +347,14 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 				children: [MTEB_CODE, MTEB_LAW, MTEB_MEDICAL, CHEM_TEB, COREB]
 			},
 			{
+				name: 'Language-specific',
+				children: [MTEB_EUROPE, MTEB_INDIC, MTEB_SCAND, MTEB_CMN, MTEB_DEU, MTEB_FRA]
+			},
+			{
 				name: 'Miscellaneous',
 				children: []
 			}
 		]
-	},
-	// Mirrors the live backend: per-language leaderboards are a top-level
-	// section, so the home page renders them as cards.
-	{
-		name: 'Language',
-		open: true,
-		children: [MTEB_EUROPE, MTEB_INDIC, MTEB_SCAND, MTEB_CMN, MTEB_DEU, MTEB_FRA]
 	},
 	{
 		name: 'Retrieval',

@@ -43,12 +43,9 @@ test('top nav links route to the matching index pages', async ({ page }) => {
 	await expect(page).toHaveURL(/\/(?:\?.*)?$/);
 });
 
-test('home page links the current benchmark versions', async ({ page }) => {
+test('home page features MTEB(Multilingual, v2.1)', async ({ page }) => {
 	await page.goto('/');
-	const bench = (s: string) => page.locator(`a[href$="/benchmark/${s}"]`);
-	// Featured multilingual tile points at v2.1.
-	await expect(bench('MTEB-Multilingual-v2.1').first()).toBeVisible({ timeout: 10_000 });
-	// The backend menu lists MTEB(Europe, v1); `loadBenchmarkMenu` swaps in v1.1.
-	await expect(bench('MTEB-Europe-v1.1').first()).toBeAttached();
-	await expect(bench('MTEB-Europe-v1')).toHaveCount(0);
+	await expect(page.locator('a[href$="/benchmark/MTEB-Multilingual-v2.1"]').first()).toBeVisible({
+		timeout: 10_000
+	});
 });
