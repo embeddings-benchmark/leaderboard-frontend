@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light" />
+		<title>ViDoRe — corpus modality filter demo</title>
+		<style>
+			:root {
+				font-family:
+					system-ui,
+					-apple-system,
+					'Segoe UI',
+					Arial,
+					sans-serif;
+				color: #1b1f24;
+				background: #fbfcfd;
+				font-size: 14px;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+			}
+			a {
+				color: #294fff;
+				text-decoration: none;
+			}
+			a:hover {
+				text-decoration: underline;
+			}
+			button,
+			input {
+				font: inherit;
+			}
+			button {
+				cursor: pointer;
+			}
+			button:focus-visible,
+			input:focus-visible,
+			a:focus-visible,
+			summary:focus-visible {
+				outline: 3px solid #294fff;
+				outline-offset: 3px;
+			}
+			.header {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 16px;
+				padding: 18px 28px;
+				border-bottom: 1px solid #e3e6ec;
+				background: white;
+			}
+			.brand {
+				font-weight: 750;
+				letter-spacing: 1px;
+				color: #0e1116;
+			}
+			.brand span {
+				color: #36adff;
+				margin-right: 10px;
+			}
+			.nav {
+				display: flex;
+				gap: 24px;
+				font-size: 11px;
+				text-transform: uppercase;
+				letter-spacing: 1px;
+			}
+			.nav strong {
+				color: #294fff;
+			}
+			.demo-badge {
+				background: #f1f3f6;
+				border: 1px solid #e3e6ec;
+				border-radius: 6px;
+				padding: 5px 9px;
+				color: #56606b;
+				font-size: 12px;
+			}
+			main {
+				max-width: 1440px;
+				margin: auto;
+				padding: 22px 28px 40px;
+			}
+			.crumb {
+				color: #56606b;
+				font-size: 12px;
+				margin-bottom: 16px;
+			}
+			.hero {
+				background: white;
+				border: 1px solid #e3e6ec;
+				border-left: 4px solid #3942d7;
+				border-radius: 12px;
+				padding: 24px 28px;
+			}
+			h1 {
+				margin: 0 0 10px;
+				font-size: 28px;
+				color: #0e1116;
+			}
+			p {
+				line-height: 1.6;
+			}
+			.hero p {
+				margin: 5px 0;
+				color: #56606b;
+				max-width: 960px;
+			}
+			.scope {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				margin-top: 16px;
+			}
+			.scope span {
+				border: 1px solid #e3e6ec;
+				border-radius: 6px;
+				padding: 5px 9px;
+				background: #f8f9fb;
+				font-size: 12px;
+			}
+			.filter {
+				margin-top: 22px;
+				padding: 20px;
+				border: 1px solid #bac9ff;
+				border-radius: 10px;
+				background: white;
+			}
+			.filter-top {
+				display: flex;
+				align-items: center;
+				flex-wrap: wrap;
+				gap: 16px 24px;
+			}
+			h2 {
+				font-size: 13px;
+				margin: 0;
+			}
+			.buttons {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+			}
+			.mode {
+				border: 1px solid #dce1eb;
+				border-radius: 999px;
+				background: #fff;
+				padding: 8px 16px;
+				color: #394452;
+			}
+			.mode:hover {
+				background: #f1f4ff;
+			}
+			.mode[aria-pressed='true'] {
+				color: #2443db;
+				background: #e9eeff;
+				border-color: #4264ff;
+				box-shadow: 0 0 0 1px #4264ff;
+				font-weight: 600;
+			}
+			.filter p {
+				margin: 12px 0 0;
+				color: #56606b;
+				font-size: 13px;
+			}
+			.section-label {
+				margin-top: 22px;
+				border-bottom: 1px solid #e3e6ec;
+			}
+			.section-label span {
+				display: inline-block;
+				padding: 12px 14px;
+				border-bottom: 2px solid #345bff;
+				font-size: 11px;
+				letter-spacing: 1px;
+				text-transform: uppercase;
+			}
+			.toolbar {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				flex-wrap: wrap;
+				gap: 14px;
+				margin: 14px 0;
+			}
+			.search {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				color: #56606b;
+				font-size: 12px;
+			}
+			input {
+				border: 1px solid #dce1eb;
+				border-radius: 8px;
+				padding: 10px 12px;
+				width: min(340px, 60vw);
+				background: white;
+			}
+			#status {
+				color: #56606b;
+				font-size: 13px;
+			}
+			.table-wrap {
+				overflow-x: auto;
+				border: 1px solid #e3e6ec;
+				border-radius: 8px;
+				background: white;
+			}
+			table {
+				border-collapse: separate;
+				border-spacing: 0;
+				width: 100%;
+				font-size: 13px;
+			}
+			th,
+			td {
+				text-align: left;
+				padding: 11px 14px;
+				border-bottom: 1px solid #e3e6ec;
+			}
+			thead th {
+				background: #f1f3f6;
+				color: #56606b;
+				font-weight: 600;
+				white-space: nowrap;
+			}
+			tbody th {
+				font-weight: normal;
+			}
+			tbody tr:nth-child(even) {
+				background: #f7f8fa;
+			}
+			tbody tr:last-child > * {
+				border-bottom: 0;
+			}
+			tbody tr:hover > * {
+				box-shadow: inset 0 0 0 100vmax #152c5310;
+			}
+			.rank {
+				width: 64px;
+				text-align: center;
+			}
+			.rank span {
+				display: inline-block;
+				background: #eff1f5;
+				border-radius: 999px;
+				padding: 2px 8px;
+				font-size: 11px;
+				font-weight: 700;
+			}
+			.model {
+				min-width: 290px;
+			}
+			.model a {
+				color: #2443d7;
+				overflow-wrap: anywhere;
+			}
+			.org {
+				color: #87909c;
+				font-weight: 400;
+			}
+			.name {
+				font-weight: 600;
+			}
+			.variant-chip {
+				display: block;
+				width: fit-content;
+				margin-top: 3px;
+				padding: 1px 6px;
+				font-size: 10.5px;
+				font-weight: 600;
+				line-height: 1.4;
+				color: #7634cf;
+				background: #f4edfc;
+				border: 1px solid #c7a6ed;
+				border-radius: 999px;
+			}
+			.score {
+				text-align: right;
+				font-variant-numeric: tabular-nums;
+				width: 200px;
+			}
+			.empty {
+				padding: 32px;
+				text-align: center;
+				color: #56606b;
+			}
+			.note {
+				color: #56606b;
+				font-size: 12px;
+				margin: 12px 0 20px;
+			}
+			details {
+				border: 1px solid #e3e6ec;
+				border-radius: 8px;
+				padding: 14px 18px;
+				background: white;
+				color: #56606b;
+				font-size: 12px;
+			}
+			summary {
+				cursor: pointer;
+				font-weight: 600;
+				color: #394452;
+			}
+			details li {
+				margin: 10px 0;
+				line-height: 1.6;
+				overflow-wrap: anywhere;
+			}
+			code {
+				font-size: 12px;
+				overflow-wrap: anywhere;
+			}
+			footer {
+				padding-top: 18px;
+				color: #56606b;
+				font-size: 12px;
+			}
+			@media (max-width: 650px) {
+				.header {
+					padding: 14px 16px;
+				}
+				.nav {
+					display: none;
+				}
+				main {
+					padding: 16px 12px 28px;
+				}
+				.hero {
+					padding: 20px;
+				}
+				h1 {
+					font-size: 24px;
+				}
+				.filter {
+					padding: 16px;
+				}
+				.mode {
+					padding: 9px 12px;
+				}
+				.model {
+					min-width: 235px;
+				}
+				th,
+				td {
+					padding: 10px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header class="header">
+			<div class="brand"><span aria-hidden="true">⠿</span>MTEB</div>
+			<div class="nav" aria-hidden="true">
+				<span>Home</span><strong>Benchmarks</strong><span>Models</span><span>Tasks</span
+				><span>Compare</span>
+			</div>
+			<span class="demo-badge">Offline interaction demo</span>
+		</header>
+		<main>
+			<div class="crumb">Benchmarks / ViDoRe / Modality filter prototype</div>
+			<section class="hero" aria-labelledby="title">
+				<h1 id="title">ViDoRe</h1>
+				<p>
+					Compare retrieval using OCR text, page images, or both. Experiment configurations stay
+					visible in the purple pills beneath each model.
+				</p>
+				<p>
+					This prototype explores a filter for bringing the v3 and v3.1 leaderboards together. The
+					scores below cover one v3.1 task, not the full benchmark.
+				</p>
+				<div class="scope">
+					<span>Task: HR · Vidore3HrRetrieval.v2</span><span>Queries: English</span
+					><span>Metric: nDCG@10 × 100</span><span>Verified results snapshot</span>
+				</div>
+			</section>
+			<section class="filter" aria-labelledby="filter-title">
+				<div class="filter-top">
+					<h2 id="filter-title">Corpus modalities</h2>
+					<div class="buttons" role="group" aria-label="Corpus modalities">
+						<button class="mode" type="button" data-mode="all" aria-pressed="true">
+							All results
+						</button>
+						<button class="mode" type="button" data-mode="text" aria-pressed="false">Text</button>
+						<button class="mode" type="button" data-mode="image" aria-pressed="false">Image</button>
+						<button class="mode" type="button" data-mode="image,text" aria-pressed="false">
+							Text + image
+						</button>
+					</div>
+				</div>
+				<p>
+					Select one corpus mode to compare matching experiments. Click the selected mode again to
+					show all results.
+				</p>
+			</section>
+			<div class="section-label"><span>Summary</span></div>
+			<div class="toolbar">
+				<label class="search"
+					>Find a model
+					<input id="search" type="search" placeholder="Search models by name…" autocomplete="off"
+				/></label>
+				<div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
+			</div>
+			<div class="table-wrap" tabindex="0" role="region" aria-label="Scrollable experiment results">
+				<table aria-label="ViDoRe HR English experiment results">
+					<thead>
+						<tr>
+							<th scope="col" class="rank">Rank</th>
+							<th scope="col">Model / experiment</th>
+							<th scope="col" class="score">HR · English<br />nDCG@10 × 100 ↓</th>
+						</tr>
+					</thead>
+					<tbody id="rows"></tbody>
+				</table>
+			</div>
+			<p class="note">
+				Each experiment remains a separate row, ranked within the current view. Default results
+				without recorded corpus modalities appear only in All results; model capabilities are not
+				used to infer their inputs.
+			</p>
+			<noscript
+				><p>Enable JavaScript to display the embedded results and use the filter.</p></noscript
+			>
+			<details>
+				<summary>Demo scope and data sources</summary>
+				<ul>
+					<li>
+						The three modality experiments are real Nemotron runs from
+						<a href="https://github.com/embeddings-benchmark/results/pull/884">results #884</a>: all
+						1,110 pages and 318 English queries. Raw nDCG@10: text 0.61800; image 0.62986; text +
+						image 0.63531. Model revision: <code>afdf14ebb254bacbaa466a041f5a4b8a3f6550e6</code>;
+						dataset revision: <code>dfd4b43eb04bc516860fe5d3cbff67769944833e</code>.
+					</li>
+					<li>
+						Other models retain their public default results from
+						<a
+							href="https://huggingface.co/datasets/mteb/results/tree/6a8317845b2dc76663781eecb06d160cee7036b2"
+							>mteb/results snapshot 6a831784</a
+						>. The Nemotron default score is preserved from the results #884 export. No modality
+						labels or scores have been invented.
+					</li>
+					<li>
+						Only Nemotron has explicit corpus-modality experiments in this small snapshot, so each
+						specific modality view contains one row. All results retains multiple runs of that
+						model.
+					</li>
+					<li>
+						This is a standalone presentation prototype using the existing leaderboard's table and
+						experiment-pill styling. It does not merge benchmark definitions or select one best
+						experiment per model. It needs no server, packages, or network connection; source links
+						open only when clicked.
+					</li>
+				</ul>
+			</details>
+			<footer>
+				Discussion:
+				<a href="https://github.com/embeddings-benchmark/leaderboard-frontend/pull/53"
+					>frontend #53</a
+				>
+				·
+				<a href="https://github.com/embeddings-benchmark/mteb/pull/5848">modality wrapper #5848</a>
+				· <a href="https://github.com/embeddings-benchmark/mteb/pull/6041">API #6041</a>
+			</footer>
+		</main>
+		<script id="results" type="application/json">
+			[
+				{
+					"model": "mteb/baseline-bm25s",
+					"revision": "0_3_0",
+					"score": 0.49566,
+					"experiments": null
+				},
+				{
+					"model": "Qwen/Qwen3-VL-Embedding-2B",
+					"revision": "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda",
+					"score": 0.58204,
+					"experiments": null
+				},
+				{
+					"model": "BAAI/bge-large-en",
+					"revision": "abe7d9d814b775ca171121fb03f394dc42974275",
+					"score": 0.45712,
+					"experiments": null
+				},
+				{
+					"model": "nvidia/llama-nemotron-embed-vl-1b-v2",
+					"revision": "859e1f2dac29c56c37a5279cf55f53f3e74efc6b",
+					"score": 0.60595,
+					"experiments": null
+				},
+				{
+					"model": "topk-io/topk-embed-v1-xsmall",
+					"revision": "d09d8a7a8cdd6c287f792b3c4d7b41233d46e66a",
+					"score": 0.62015,
+					"experiments": null
+				},
+				{
+					"model": "google/embeddinggemma-300m",
+					"revision": "64614b0b8b64f0c6c1e52b07e4e9a4e8fe4d2da2",
+					"score": 0.49056,
+					"experiments": null
+				},
+				{
+					"model": "Qwen/Qwen3-VL-Embedding-8B",
+					"revision": "2c4565515e0f265c6511776e7193b22c0968ddc7",
+					"score": 0.61829,
+					"experiments": null
+				},
+				{
+					"model": "jinaai/jina-embeddings-v4",
+					"revision": "4a58ca57710c49f51896e4bc820e202fbf64904b",
+					"score": 0.5668,
+					"experiments": null
+				},
+				{
+					"model": "vidore/colSmol-256M",
+					"revision": "a59110fdf114638b8018e6c9a018907e12f14855",
+					"score": 0.50318,
+					"experiments": null
+				},
+				{
+					"model": "topk-io/topk-embed-v1-small",
+					"revision": "33b15d544d74f29d04cdb97adeb9fd0e52da5fb7",
+					"score": 0.63651,
+					"experiments": null
+				},
+				{
+					"model": "nvidia/Nemotron-3.5-Embed-1B-BF16",
+					"revision": "afdf14ebb254bacbaa466a041f5a4b8a3f6550e6",
+					"score": 0.63429,
+					"experiments": null
+				},
+				{
+					"model": "nvidia/Nemotron-3.5-Embed-1B-BF16",
+					"revision": "afdf14ebb254bacbaa466a041f5a4b8a3f6550e6",
+					"score": 0.63531,
+					"experiments": { "corpus_modalities": ["image", "text"], "output_dtypes": "bfloat16" }
+				},
+				{
+					"model": "nvidia/Nemotron-3.5-Embed-1B-BF16",
+					"revision": "afdf14ebb254bacbaa466a041f5a4b8a3f6550e6",
+					"score": 0.618,
+					"experiments": { "corpus_modalities": ["text"], "output_dtypes": "bfloat16" }
+				},
+				{
+					"model": "nvidia/Nemotron-3.5-Embed-1B-BF16",
+					"revision": "afdf14ebb254bacbaa466a041f5a4b8a3f6550e6",
+					"score": 0.62986,
+					"experiments": { "corpus_modalities": ["image"], "output_dtypes": "bfloat16" }
+				}
+			]
+		</script>
+		<script>
+			(() => {
+				const results = JSON.parse(document.getElementById('results').textContent);
+				const body = document.getElementById('rows');
+				const search = document.getElementById('search');
+				const buttons = [...document.querySelectorAll('[data-mode]')];
+				let selected = 'all';
+				function corpusMode(row) {
+					const modalities = row.experiments?.corpus_modalities;
+					return Array.isArray(modalities) ? [...new Set(modalities)].sort().join(',') : null;
+				}
+				function experimentLabel(experiments) {
+					return Object.entries(experiments || {})
+						.map(
+							([key, value]) =>
+								`${key}=${Array.isArray(value) ? '[' + value.join(',') + ']' : String(value)}`
+						)
+						.join(', ');
+				}
+				function render() {
+					const query = search.value.trim().toLowerCase();
+					const rows = results
+						.filter(
+							(row) =>
+								(selected === 'all' || corpusMode(row) === selected) &&
+								row.model.toLowerCase().includes(query)
+						)
+						.sort((a, b) => b.score - a.score || a.model.localeCompare(b.model));
+					body.replaceChildren();
+					let rank = 0;
+					rows.forEach((row, index) => {
+						if (index === 0 || row.score !== rows[index - 1].score) rank = index + 1;
+						const tr = document.createElement('tr');
+						const rankCell = document.createElement('td');
+						rankCell.className = 'rank';
+						const rankPill = document.createElement('span');
+						rankPill.textContent = '#' + rank;
+						rankCell.append(rankPill);
+						const modelCell = document.createElement('th');
+						modelCell.scope = 'row';
+						modelCell.className = 'model';
+						const link = document.createElement('a');
+						link.href = 'https://huggingface.co/' + row.model;
+						link.title = 'Model revision: ' + row.revision;
+						const org = document.createElement('span');
+						org.className = 'org';
+						org.textContent = row.model.split('/')[0] + '/';
+						const name = document.createElement('span');
+						name.className = 'name';
+						name.textContent = row.model.slice(row.model.indexOf('/') + 1);
+						link.append(org, name);
+						modelCell.append(link);
+						const label = experimentLabel(row.experiments);
+						if (label) {
+							const pill = document.createElement('span');
+							pill.className = 'variant-chip';
+							pill.textContent = label;
+							pill.title = 'Experiment variant: ' + label;
+							modelCell.append(pill);
+						}
+						const scoreCell = document.createElement('td');
+						scoreCell.className = 'score';
+						scoreCell.textContent = (row.score * 100).toFixed(2);
+						scoreCell.style.backgroundColor = `rgba(82, 137, 220, ${Math.max(0.08, row.score * 0.5)})`;
+						tr.append(rankCell, modelCell, scoreCell);
+						body.append(tr);
+					});
+					if (!rows.length) {
+						const tr = document.createElement('tr');
+						const td = document.createElement('td');
+						td.colSpan = 3;
+						td.className = 'empty';
+						td.textContent =
+							'No results match these filters. Try another model name or show all results.';
+						tr.append(td);
+						body.append(tr);
+					}
+					const models = new Set(rows.map((row) => row.model)).size;
+					const mode = buttons.find((button) => button.dataset.mode === selected).textContent;
+					document.getElementById('status').textContent =
+						`${rows.length} result${rows.length === 1 ? '' : 's'} · ${models} model${models === 1 ? '' : 's'} · ${mode}`;
+					buttons.forEach((button) =>
+						button.setAttribute('aria-pressed', String(button.dataset.mode === selected))
+					);
+				}
+				buttons.forEach((button) =>
+					button.addEventListener('click', () => {
+						selected = selected === button.dataset.mode ? 'all' : button.dataset.mode;
+						render();
+					})
+				);
+				search.addEventListener('input', render);
+				render();
+			})();
+		</script>
+	</body>
+</html>

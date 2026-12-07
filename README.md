@@ -10,6 +10,23 @@ deployed as a static bundle to a Hugging Face Space and to GitHub Pages.
 - **Hugging Face Space (canonical):** https://mteb-leaderboardv2.hf.space
 - **GitHub Pages mirror:** https://embeddings-benchmark.github.io/leaderboardv2
 
+## Corpus modality interaction demo
+
+Download [the standalone ViDoRe demo](docs/demos/vidore-corpus-modalities.html)
+(use **Download raw file** on GitHub) and open it directly in a browser.
+The single HTML file includes its data, styles, and script; no server or network is needed.
+
+This discussion prototype keeps separate experiment rows and their purple kwargs pills,
+with a prominent Text / Image / Text + image filter. Clicking the active mode again
+restores all results. Model search works together with the modality filter.
+It explores the filter independently of this PR's one-run-per-model selection.
+
+The embedded snapshot has 14 results from 11 models on **HR, English only**,
+including the three verified Nemotron modality experiments from
+[results #884](https://github.com/embeddings-benchmark/results/pull/884).
+Default rows with unrecorded corpus inputs appear only in All results.
+Data provenance and scope are included in the HTML; these are not full-benchmark scores.
+
 ## Develop
 
 ```sh
