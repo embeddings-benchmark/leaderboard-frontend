@@ -441,3 +441,14 @@ describe('rowId', () => {
 		expect(idB).not.toContain('[object Object]');
 	});
 });
+
+describe('API experiment identities', () => {
+	it('keeps revisions distinct and joins summary and per-language rows by opaque ID', () => {
+		const base = { model: { name: 'org/model' }, experiments: { corpus_modalities: ['text'] } };
+		const a = rowId({ ...base, experimentId: '["text","rev-a"]' });
+		const b = rowId({ ...base, experimentId: '["text","rev-b"]' });
+		expect(a).not.toBe(b);
+		expect(rowId({ ...base, experiments: null, experimentId: '["text","rev-a"]' })).toBe(a);
+		expect(rowId({ ...base, experimentId: null })).toBe(rowId(base));
+	});
+});

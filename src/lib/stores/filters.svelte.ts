@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { CORPUS_MODES, corpusMode, isVidoreV3, bestCorpusRows } from '$lib/corpus-modalities';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { BenchmarkSummary, CustomGrouping, ModelType, SummaryRow, TaskMeta } from '$lib/types';
@@ -74,6 +75,7 @@ function createFilters() {
 	let availableModalities = $state.raw<string[]>([]);
 	let availableLanguages = $state.raw<string[]>([]);
 	let availableTasks = $state.raw<TaskMeta[]>([]);
+	let availableCorpusModes = $state.raw<string[]>([]);
 	// Same-benchmark refetches (e.g. language-scoped) refresh available-* without
 	// resetting user picks — otherwise toggling a language would loop.
 	let lastBenchmarkName: string | null = null;
@@ -100,6 +102,11 @@ function createFilters() {
 		urlParam: 'langs',
 		chipLabel: 'Lang',
 		universe: () => availableLanguages
+	});
+	const corpusModesFacet = createFacetFilter({
+		urlParam: 'corpus',
+		chipLabel: 'Corpus',
+		universe: () => availableCorpusModes
 	});
 	const tasksFacet = createFacetFilter({
 		urlParam: 'tasks',
@@ -130,7 +137,14 @@ function createFilters() {
 	// `scope` = benchmark-scope facets (driven by availableX, dropped on /models).
 	// `model` = model-row facets (fixed universes).
 	// `all` = everything that gets URL-synced + hydrated.
-	const scopeFacets = [taskTypesFacet, domainsFacet, modalitiesFacet, languagesFacet, tasksFacet];
+	const scopeFacets = [
+		taskTypesFacet,
+		domainsFacet,
+		modalitiesFacet,
+		languagesFacet,
+		tasksFacet,
+		corpusModesFacet
+	];
 	const modelFacets = [modelTypesFacet, modelModalitiesFacet];
 	const allFacets = [...modelFacets, ...scopeFacets];
 
@@ -143,7 +157,8 @@ function createFilters() {
 		| 'languages'
 		| 'tasks'
 		| 'modelTypes'
-		| 'modelModalities';
+		| 'modelModalities'
+		| 'corpusModes';
 	const facetByKey: Record<SetKey, FacetFilter> = {
 		taskTypes: taskTypesFacet,
 		domains: domainsFacet,
@@ -151,7 +166,8 @@ function createFilters() {
 		languages: languagesFacet,
 		tasks: tasksFacet,
 		modelTypes: modelTypesFacet,
-		modelModalities: modelModalitiesFacet
+		modelModalities: modelModalitiesFacet,
+		corpusModes: corpusModesFacet
 	};
 
 	function initFor(summary: BenchmarkSummary | null) {
@@ -202,6 +218,7 @@ function createFilters() {
 			const boundLow = hasSizes ? Math.max(SIZE_MIN_M, lowM) : SIZE_MIN_M;
 			const boundHigh = hasSizes ? Math.min(SIZE_MAX_M, highM) : SIZE_MAX_M;
 
+			availableCorpusModes = isVidoreV3(summary.benchmarkName) ? [...CORPUS_MODES] : [];
 			availableTaskTypes = summary.taskTypes;
 			availableTasks = summary.tasksMeta;
 			availableDomains = sortedDomains;
@@ -263,6 +280,8 @@ function createFilters() {
 		// Set facets: seed delegates to FacetFilter, which intersects URL values
 		// with the current universe (silently drops unknowns from stale links).
 		for (const f of allFacets) f.seed();
+		// Old multi-select links fall back to the overall view.
+		if (corpusModesFacet.picked.size !== 1) corpusModesFacet.reset();
 	}
 
 	// Microtask-debounced URL sync. `untrack` prevents reactive subscribers
@@ -320,6 +339,18 @@ function createFilters() {
 
 	function toggleInSet(key: SetKey, name: string) {
 		facetByKey[key].toggle(name);
+		sync();
+	}
+
+	function toggleCorpusMode(mode: string) {
+		if (!availableCorpusModes.includes(mode)) return;
+		const picked = corpusModesFacet.picked;
+		if (picked.size === 1 && picked.has(mode)) {
+			corpusModesFacet.reset();
+		} else {
+			picked.clear();
+			picked.add(mode);
+		}
 		sync();
 	}
 
@@ -425,6 +456,12 @@ function createFilters() {
 		get tasks(): SvelteSet<string> {
 			return tasksFacet.picked;
 		},
+		get corpusModes(): SvelteSet<string> {
+			return corpusModesFacet.picked;
+		},
+		get availableCorpusModes() {
+			return availableCorpusModes;
+		},
 		get availableTaskTypes() {
 			return availableTaskTypes;
 		},
@@ -462,6 +499,7 @@ function createFilters() {
 		resetModelFilters,
 		resetCustomize,
 		toggleInSet,
+		toggleCorpusMode,
 		setAll
 	};
 }
@@ -633,6 +671,7 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 }
 
 export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
+	const modalityView = isVidoreV3(summary.benchmarkName);
 	// Empty language pick set = "exclude everything"; the backend's `?languages=`
 	// treats it as no filter, so enforce the drop client-side.
 	if (filters.availableLanguages.length > 0 && filters.languages.size === 0) {
@@ -694,7 +733,8 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 
 		if (filters.sentenceTransformersOnly && !m.sentenceTransformersCompatible) return false;
 
-		if (filters.excludeExperiments && row.experiments) return false;
+		if (filters.excludeExperiments && row.experiments && !(modalityView && corpusMode(row)))
+			return false;
 
 		if (filters.opennessReqs.size > 0 && !opennessMeets(m, filters.opennessReqs)) return false;
 
@@ -839,6 +879,8 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		}
 	}
 
+	if (modalityView) candidates = bestCorpusRows(candidates, visibleTasks, filters.corpusModes);
+
 	// Like rank, the frontier ignores the name search (a find-in-table
 	// gesture): searching "e5" must not mark the best e5 models as Pareto
 	// just because it hid the models that dominate them.
@@ -849,7 +891,9 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	// Re-rank: fresh Borda when tasks narrowed; renumber 1..N when only rows
 	// narrowed; keep API ranks for name-search-only (find-in-table gesture).
 	let rankedRows: typeof rows;
-	if (fullView) {
+	if (modalityView) {
+		rankedRows = rows;
+	} else if (fullView) {
 		if (rowFilterActive) {
 			let rank = 0;
 			rankedRows = rows.map((row, i) => {
