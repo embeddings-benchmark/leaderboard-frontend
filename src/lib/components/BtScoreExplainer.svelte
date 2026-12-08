@@ -18,8 +18,8 @@
 				higher score wins, equal scores tie (half a win each).
 			</li>
 			<li>
-				<strong>Missing = loss.</strong> A model evaluated on a task beats one that wasn't, so skipping
-				tasks never inflates a rating. Two models that both lack a task aren't compared on it.
+				<strong>Missing scores.</strong> A model evaluated on a task beats one that wasn't, so skipping
+				tasks never inflates a rating. Two models that both lack a task tie on it.
 			</li>
 			<li>
 				<strong>Bradley-Terry fit.</strong> Wins are summed over tasks and a Bradley-Terry model finds

@@ -25,7 +25,7 @@
 		},
 		btScore: {
 			title: 'BT Score',
-			text: "Bradley-Terry (BT) score, a rating on an Elo-like scale (centered on 1000) fitted from head-to-head wins: on every task each model is compared with every other, the higher score wins. A task a model wasn't evaluated on counts as a loss. Scale-invariant, so mixed metrics don't skew it. ±: 95% bootstrap interval over tasks. See the Task information tab for details."
+			text: "Bradley-Terry (BT) score, a rating on an Elo-like scale (centered on 1000) fitted from head-to-head wins: on every task each model is compared with every other, the higher score wins. A model with a score on a task beats one without, and two models without one tie. Scale-invariant, so mixed metrics don't skew it. ±: 95% bootstrap interval over tasks. See the Task information tab for details."
 		},
 		meanTaskType: {
 			title: 'Mean (TaskType)',

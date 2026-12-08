@@ -9,9 +9,8 @@ import { rowId } from '$lib/format';
  * Keep the two in sync:
  *  - each task is a head-to-head round between every pair of rows: the higher
  *    score wins, equal scores tie (0.5 each);
- *  - a row with a score beats one without (an unevaluated task is a loss, so
- *    skipping tasks never inflates a rating); two rows that both lack a score
- *    are not compared;
+ *  - a row with a score beats one without (so skipping tasks never inflates a
+ *    rating); two rows that both lack a score tie (0.5 each);
  *  - wins are summed over tasks and a Bradley-Terry model is fit with MM
  *    iterations (plus a 0.5 pseudo-win per ordered pair to keep undefeated rows
  *    finite), then mapped to `1000 + 400/ln(10) * logStrength`.
@@ -50,9 +49,9 @@ function winMatrix(scores: readonly TaskScores[], tasks: readonly string[]): Flo
 			for (let j = 0; j < n; j++) {
 				if (i === j) continue;
 				const b = col[j];
-				if (a === null) continue; // i missing: loses (or both missing: skipped)
-				if (b === null || a > b) wins[i * n + j] += 1;
-				else if (a === b) wins[i * n + j] += 0.5;
+				if (a === b)
+					wins[i * n + j] += 0.5; // equal scores, or both missing
+				else if (a !== null && (b === null || a > b)) wins[i * n + j] += 1;
 			}
 		}
 	}

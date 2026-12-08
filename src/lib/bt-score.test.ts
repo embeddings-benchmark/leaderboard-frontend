@@ -43,10 +43,10 @@ describe('computeBtScore', () => {
 			row('d', { t1: 2 })
 		];
 		const res = computeBtScore(rows, TASKS);
-		expect(res.get('a')!.score).toBeCloseTo(1118.276819, 3);
-		expect(res.get('b')!.score).toBeCloseTo(1011.120258, 3);
-		expect(res.get('c')!.score).toBeCloseTo(1039.965673, 3);
-		expect(res.get('d')!.score).toBeCloseTo(830.63725, 3);
+		expect(res.get('a')!.score).toBeCloseTo(1117.021587, 3);
+		expect(res.get('b')!.score).toBeCloseTo(1001.513067, 3);
+		expect(res.get('c')!.score).toBeCloseTo(1039.123201, 3);
+		expect(res.get('d')!.score).toBeCloseTo(842.342145, 3);
 	});
 
 	it('orders strictly dominant rows and centers on the base', () => {

@@ -71,7 +71,7 @@ test.describe('BT score explanation', () => {
 		const details = page.locator('details.bt-score-explainer');
 		await expect(details).toBeVisible();
 		await details.locator('summary').click();
-		await expect(details).toContainText('Missing = loss');
+		await expect(details).toContainText('Missing scores');
 	});
 });
 
