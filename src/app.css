@@ -320,8 +320,8 @@ code {
 	--category-tint-fg: var(--tint-purple-fg);
 }
 :where([data-type='hybrid']) {
-	--category-tint: var(--tint-teal);
-	--category-tint-fg: var(--tint-teal-fg);
+	--category-tint: var(--tint-green);
+	--category-tint-fg: var(--tint-green-fg);
 }
 
 /* `utilities` layer so this shell wins over `components` like `.badge`. */

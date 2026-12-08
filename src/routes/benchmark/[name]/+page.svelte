@@ -29,6 +29,7 @@
 	import { experimentLabel, apiUrl, isIconUrl, sortModalities } from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
+	import { primaryMetricLabel } from '$lib/ranking';
 	import { sanitizeFilename, type CsvCell } from '$lib/csv';
 	import { getParam, updateUrl } from '$lib/url-state';
 	import ModelSearchBar from '$lib/components/ModelSearchBar.svelte';
@@ -208,6 +209,19 @@
 			? applyFilters(leaderboard.summary)
 			: null
 	);
+	// Scope of the per-language scores; `undefined` when not narrowed.
+	let pickedTasks = $derived(
+		filteredSummary &&
+			leaderboard.summary &&
+			filteredSummary.tasks.length < leaderboard.summary.tasks.length
+			? filteredSummary.tasks
+			: undefined
+	);
+	let pickedLanguages = $derived(
+		filters.languages.size > 0 && filters.languages.size < filters.availableLanguages.length
+			? [...filters.languages].sort()
+			: undefined
+	);
 	// Count of fully-evaluated models: `meanTask` is `null` whenever a row is
 	// missing any task cell, so non-null means every task in the benchmark
 	// scored. Used by the Models KPI so partial-coverage rows aren't tallied.
@@ -220,7 +234,7 @@
 	function buildSummaryCsv() {
 		const s = filteredSummary!;
 		const aggs = new Set(s.aggregations ?? []);
-		const showTask = aggs.has('mean_task');
+		const showTask = aggs.has('mean_task') || aggs.has('mean_subset');
 		const showType = aggs.has('mean_task_type');
 		const showPP = aggs.has('public_private');
 		const showTT = aggs.has('task_types');
@@ -261,7 +275,7 @@
 			'Openness Score',
 			...OPENNESS_DIMENSIONS.map((d) => `Openness: ${d.label}`),
 			'Pareto Optimal',
-			...(showTask ? ['Mean (Task)'] : []),
+			...(showTask ? [primaryMetricLabel(s)] : []),
 			...(showType ? ['Mean (TaskType)'] : []),
 			...(showPP ? ['Mean (Public)', 'Mean (Private)'] : []),
 			...(showTT ? s.taskTypes : [])
@@ -484,6 +498,8 @@
 							<PerLanguageTab
 								summary={filteredSummary}
 								languageView={benchmark.languageView}
+								tasks={pickedTasks}
+								languages={pickedLanguages}
 								active={activeTab === 'perf_language'}
 								benchmarkModalities={benchmark.modalities}
 								bind:this={perLanguageTab}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BenchmarkSummary } from '$lib/types';
+	import { primaryMetricLabel } from '$lib/ranking';
 	import { TIME_FRONTIER_COLOR, performanceOverTimePlot } from '$lib/charts/figures';
 	import { experimentLabel, fmtPct, rowId } from '$lib/format';
 	import { datedRows, recordSetters } from '$lib/pareto';
@@ -28,7 +29,9 @@
 
 <div class="wrap">
 	<p class="muted">
-		Each marker is a model at its release date; the step line traces the running best Mean(Task)
+		Each marker is a model at its release date; the step line traces the running best {primaryMetricLabel(
+			summary
+		)}
 		score over time.
 	</p>
 	<FrontierChart

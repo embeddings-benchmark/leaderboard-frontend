@@ -191,11 +191,17 @@ export async function loadSummary(
 /** Per-(model, language) mean main_score; empty rows when no per-language data exists. */
 export async function loadPerLanguage(
 	benchmarkName: string,
+	scope: { tasks?: readonly string[]; languages?: readonly string[] } = {},
 	fetchFn?: FetchFn
 ): Promise<BenchmarkPerLanguage> {
 	if (!API) throw noApiError('loadPerLanguage');
+	// Sorted so the cache key doesn't depend on pick order.
+	const params = (['tasks', 'languages'] as const)
+		.filter((key) => scope[key]?.length)
+		.map((key) => `${key}=${[...scope[key]!].sort().map(encodeURIComponent).join(',')}`);
+	const qs = params.length ? `?${params.join('&')}` : '';
 	return cachedHttp<BenchmarkPerLanguage>(
-		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language`,
+		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language${qs}`,
 		fetchFn
 	);
 }

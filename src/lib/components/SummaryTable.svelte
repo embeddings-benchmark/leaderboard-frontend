@@ -9,11 +9,11 @@
 		...COLUMN_INFO,
 		rank: {
 			title: 'Rank (Borda)',
-			text: 'Rank is computed via the Borda count: each task votes for models by their relative performance. The model with the most votes across tasks gets the highest rank. Borda tends to reward consistent breadth over single peaks.'
+			text: 'Rank is computed via the Borda count: each task votes for models by their relative performance. The model with the most votes across tasks gets the highest rank. Borda tends to reward consistent breadth over single peaks. It compares all models: model filters hide models without changing the order of the rest.'
 		},
 		model: {
 			title: 'Model',
-			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. Mean (Task) frontier of the current view: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
+			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. score frontier of the current view: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
 		},
 		zeroShot: {
 			title: 'Zero-shot %',
@@ -22,6 +22,10 @@
 		meanTask: {
 			title: 'Mean (Task)',
 			text: "Naïve average of the model's scores across every task in the benchmark. Continuous, simple to read, but tasks with higher score variance pull the mean around."
+		},
+		meanSubset: {
+			title: 'Mean (Subset)',
+			text: "Average of the model's scores across every task and subset (e.g. language), each with the same weight."
 		},
 		meanTaskType: {
 			title: 'Mean (TaskType)',
@@ -117,6 +121,7 @@
 </script>
 
 <script lang="ts">
+	import { primaryMetricLabel } from '$lib/ranking';
 	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import {
@@ -393,7 +398,23 @@
 	// which mean columns belong on this benchmark's leaderboard. Avoids
 	// inferring from the score data (which led to ViDoRe showing an empty
 	// Mean (TaskType) column it doesn't actually compute).
-	let showMeanTask = $derived(summary.aggregations?.includes('mean_task') ?? false);
+	// HUME's primary metric is Mean (Subset), which `meanTask` then holds.
+	let showMeanTask = $derived(
+		(summary.aggregations?.includes('mean_task') ||
+			summary.aggregations?.includes('mean_subset')) ??
+			false
+	);
+	let meanTaskInfo = $derived(
+		summary.primaryMetric === 'mean_subset' ? INFO.meanSubset : INFO.meanTask
+	);
+	let rankInfo = $derived(
+		summary.sortBy?.length
+			? {
+					title: 'Rank',
+					text: `Models are ranked by ${primaryMetricLabel({ primaryMetric: summary.sortBy[0] })}. Model filters hide models without changing the order of the rest.`
+				}
+			: INFO.rank
+	);
 	let showMeanTaskType = $derived(summary.aggregations?.includes('mean_task_type') ?? false);
 	let showTaskTypes = $derived(summary.aggregations?.includes('task_types') ?? false);
 	let showPublicPrivate = $derived(summary.aggregations?.includes('public_private') ?? false);
@@ -592,8 +613,8 @@
 						scope="col"
 						class="sticky-left rank-head"
 						rowspan={cgRowspan}
-						data-tip-title={INFO.rank.title}
-						data-tip={INFO.rank.text}
+						data-tip-title={rankInfo.title}
+						data-tip={rankInfo.text}
 						onpointerenter={showTip}
 						onpointerleave={hideTip}
 						onfocusin={showTip}
@@ -602,7 +623,7 @@
 					>
 						<button class="sort-btn tbl-num" onclick={() => sort.click('rank')}>
 							<span>Rank</span>
-							<InfoDot ariaLabel="What is {INFO.rank.title}?" />
+							<InfoDot ariaLabel="What is {rankInfo.title}?" />
 							<span class="ind" class:on={sort.key === 'rank'}>{sort.icon('rank')}</span>
 						</button>
 					</th>
@@ -688,8 +709,8 @@
 						<th
 							class="tbl-num"
 							rowspan={cgRowspan}
-							data-tip-title={INFO.meanTask.title}
-							data-tip={INFO.meanTask.text}
+							data-tip-title={meanTaskInfo.title}
+							data-tip={meanTaskInfo.text}
 							onpointerenter={showTip}
 							onpointerleave={hideTip}
 							onfocusin={showTip}
@@ -697,8 +718,8 @@
 							aria-sort={sort.aria('meanTask')}
 						>
 							<button class="sort-btn tbl-num" onclick={() => sort.click('meanTask')}>
-								<span>Mean (Task)</span>
-								<InfoDot ariaLabel="What is {INFO.meanTask.title}?" />
+								<span>{meanTaskInfo.title}</span>
+								<InfoDot ariaLabel="What is {meanTaskInfo.title}?" />
 								<span class="ind" class:on={sort.key === 'meanTask'}>{sort.icon('meanTask')}</span>
 							</button>
 						</th>
