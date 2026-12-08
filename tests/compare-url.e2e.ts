@@ -61,19 +61,19 @@ test.describe('/compare URL roundtrip (regression guard for repeated-key form)',
 	});
 
 	test('benchmark name with comma round-trips without double-encoding', async ({ page }) => {
-		// Default `MTEB(Multilingual, v2)` carries a literal comma — the old
+		// Default `MTEB(Multilingual, v2.1)` carries a literal comma — the old
 		// writer double-encoded it to `%252C` and the catalog couldn't resolve.
 		await page.goto('/compare');
 		await waitForCompareReady(page);
 		await expect(page).toHaveURL(/[?&]benchmark=/);
 
 		const url = await currentUrl(page);
-		expect(url.searchParams.getAll('benchmark')).toEqual(['MTEB(Multilingual, v2)']);
+		expect(url.searchParams.getAll('benchmark')).toEqual(['MTEB(Multilingual, v2.1)']);
 		expect(url.search).not.toContain('%25');
 
 		await page.goto(url.toString());
 		await waitForCompareReady(page);
-		await expect(benchChipNames(page).first()).toHaveText('MTEB(Multilingual, v2)');
+		await expect(benchChipNames(page).first()).toHaveText('MTEB(Multilingual, v2.1)');
 	});
 
 	test('adding a second benchmark writes two repeated `?benchmark=` pairs', async ({ page }) => {
@@ -92,14 +92,14 @@ test.describe('/compare URL roundtrip (regression guard for repeated-key form)',
 
 		const url = await currentUrl(page);
 		expect(url.searchParams.getAll('benchmark')).toEqual([
-			'MTEB(Multilingual, v2)',
+			'MTEB(Multilingual, v2.1)',
 			'MTEB(eng, v2)'
 		]);
 
 		await page.goto(url.toString());
 		await waitForCompareReady(page);
 		await expect(benchChips(page)).toHaveCount(2);
-		await expect(benchChipNames(page).nth(0)).toHaveText('MTEB(Multilingual, v2)');
+		await expect(benchChipNames(page).nth(0)).toHaveText('MTEB(Multilingual, v2.1)');
 		await expect(benchChipNames(page).nth(1)).toHaveText('MTEB(eng, v2)');
 	});
 
@@ -115,7 +115,7 @@ test.describe('/compare URL roundtrip (regression guard for repeated-key form)',
 			'/compare?model=' +
 			seededNames.map((n) => encodeURIComponent(n)).join('%2C') +
 			'&benchmark=' +
-			encodeURIComponent('MTEB(Multilingual, v2)');
+			encodeURIComponent('MTEB(Multilingual, v2.1)');
 
 		await page.goto(legacy);
 		await waitForCompareReady(page);

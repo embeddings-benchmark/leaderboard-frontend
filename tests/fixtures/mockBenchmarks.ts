@@ -96,8 +96,8 @@ function makeBenchmark(partial: Partial<Benchmark> & { name: string }): Benchmar
 }
 
 const MTEB_MULTILINGUAL_V2 = makeBenchmark({
-	name: 'MTEB(Multilingual, v2)',
-	displayName: 'MTEB(Multilingual, v2)',
+	name: 'MTEB(Multilingual, v2.1)',
+	displayName: 'MTEB(Multilingual, v2.1)',
 	description:
 		'A large-scale multilingual expansion of MTEB known as MMTEB, driven mainly by highly-curated community contributions covering 250+ languages.',
 	reference: 'https://arxiv.org/abs/2502.13595',
@@ -255,6 +255,29 @@ const LMEB = makeBenchmark({
 });
 const BRIGHT = makeBenchmark({ name: 'BRIGHT' });
 
+// Dedicated superseded/current pair for the visual tests and the newer-version
+// banner e2e test. Off the menu and used nowhere else, so changes to the other
+// fixtures never move the screenshot baselines. Every field the hero renders
+// is pinned here.
+const VISUAL_BENCH_FIELDS = {
+	description: 'Fixed description for the newer-version screenshot tests.',
+	reference: undefined,
+	citation: undefined,
+	icon: undefined,
+	languages: ['eng-Latn', 'dan-Latn'],
+	taskTypes: ['Classification', 'Retrieval'],
+	tasks: ['VisualTaskA', 'VisualTaskB', 'VisualTaskC'],
+	domains: ['Web'],
+	modalities: ['text'],
+	numModels: 24
+} satisfies Partial<Benchmark>;
+const VISUAL_BENCH_V1 = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualBench(v1)',
+	newVersion: ['VisualBench(v2)']
+});
+const VISUAL_BENCH_V2 = makeBenchmark({ ...VISUAL_BENCH_FIELDS, name: 'VisualBench(v2)' });
+
 const BEIR = makeBenchmark({ name: 'BEIR' });
 const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
 
@@ -295,7 +318,9 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		LMEB,
 		BRIGHT,
 		BEIR,
-		NANO_BEIR
+		NANO_BEIR,
+		VISUAL_BENCH_V1,
+		VISUAL_BENCH_V2
 	].map((b) => [b.name, b])
 );
 

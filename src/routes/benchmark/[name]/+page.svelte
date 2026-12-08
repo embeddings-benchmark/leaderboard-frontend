@@ -26,7 +26,8 @@
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
-	import { experimentLabel, apiUrl, isIconUrl, sortModalities } from '$lib/format';
+	import { experimentLabel, apiUrl, isIconUrl, slug, sortModalities } from '$lib/format';
+	import CircleArrowUp from 'lucide-svelte/icons/circle-arrow-up';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
 	import { primaryMetricLabel } from '$lib/ranking';
@@ -357,6 +358,19 @@
 			</section>
 		{:else}
 			<section class="hero panel hero-grid accent-rail" data-modality={accentModality}>
+				{#if benchmark.newVersion?.length}
+					<aside class="newer-banner" aria-label="Newer version available">
+						<CircleArrowUp size={18} aria-hidden="true" />
+						<p>
+							A newer version of this benchmark is available:
+							{#each benchmark.newVersion as nv (nv)}
+								<a class="newer-link" href={resolve('/benchmark/[name]', { name: slug(nv) })}
+									>{nv} →</a
+								>
+							{/each}
+						</p>
+					</aside>
+				{/if}
 				<div class="hero-left">
 					<div class="title-block">
 						{#if benchmark.icon}
@@ -529,6 +543,48 @@
 		flex: 1;
 		min-width: 0;
 		padding: 18px 12px 40px 28px;
+	}
+
+	/* Superseded benchmark: a full-width row at the top of the hero, pointing
+	   at the newer version(s). Same palette as BenchmarkCard's `.newer-note`. */
+	.newer-banner {
+		grid-column: 1 / -1;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 14px;
+		background: color-mix(in srgb, var(--primary-soft) 60%, transparent);
+		border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
+		border-radius: 10px;
+		color: var(--primary-strong);
+		font-size: 14px;
+	}
+	.newer-banner :global(svg) {
+		flex-shrink: 0;
+	}
+	.newer-banner p {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+	}
+	.newer-link {
+		font-family: var(--font-mono);
+		font-size: 13px;
+		font-weight: 600;
+		padding: 2px 8px;
+		background: var(--surface);
+		border-radius: 6px;
+		color: var(--primary-strong);
+		text-decoration: none;
+	}
+	.newer-link:hover {
+		text-decoration: underline;
+	}
+	.newer-link:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
 	}
 
 	/* `.hero-grid` shell from detail-page.css; overrides hug KPIs to content. */
