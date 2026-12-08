@@ -237,6 +237,31 @@ export function rowId(row: {
 }
 
 /**
+ * Drops rows that repeat a key — the backend can ship the same run twice,
+ * which crashes keyed `{#each}` blocks. Keeps the first row of a key, or the
+ * one with the larger `weight`, and warns so the data bug stays visible.
+ */
+export function dedupeRows<T>(
+	rows: T[],
+	key: (row: T) => string,
+	source: string,
+	weight: (row: T) => number = () => 0
+): T[] {
+	const kept = new Map<string, T>();
+	const repeated = new Set<string>();
+	for (const row of rows) {
+		const k = key(row);
+		const prev = kept.get(k);
+		if (prev !== undefined) repeated.add(k);
+		if (prev === undefined || weight(row) > weight(prev)) kept.set(k, row);
+	}
+	if (repeated.size === 0) return rows;
+	console.warn(`${source}: dropped duplicate rows for ${[...repeated].join(', ')}`);
+	const keep = new Set(kept.values());
+	return rows.filter((row) => keep.has(row));
+}
+
+/**
  * Compact "k=v, k=v" label for a row's experiment kwargs — the text of the
  * variant chip under a model name. Sorted so identical kwarg sets always
  * render identically; `''` for base rows.

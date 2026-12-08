@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	ariaSort,
 	bestPerColumn,
 	buildSlugIndex,
+	dedupeRows,
 	defaultDirFor,
 	encodeUrlPart,
 	fmtInt,
@@ -439,5 +440,32 @@ describe('rowId', () => {
 		expect(idA).not.toBe(idB);
 		expect(idA).not.toContain('[object Object]');
 		expect(idB).not.toContain('[object Object]');
+	});
+});
+
+describe('dedupeRows', () => {
+	const rows = [
+		{ id: 'a', n: 1 },
+		{ id: 'b', n: 5 },
+		{ id: 'a', n: 3 }
+	];
+	const key = (r: (typeof rows)[number]) => r.id;
+
+	it('keeps the first row of a repeated key and warns', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(dedupeRows(rows, key, 'bench')).toEqual([rows[0], rows[1]]);
+		expect(warn).toHaveBeenCalledWith('bench: dropped duplicate rows for a');
+		warn.mockRestore();
+	});
+
+	it('keeps the heavier row when weighted', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(dedupeRows(rows, key, 'bench', (r) => r.n)).toEqual([rows[1], rows[2]]);
+		warn.mockRestore();
+	});
+
+	it('returns the same array when nothing repeats', () => {
+		const unique = rows.slice(0, 2);
+		expect(dedupeRows(unique, key, 'bench')).toBe(unique);
 	});
 });
