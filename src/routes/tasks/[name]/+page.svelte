@@ -158,8 +158,13 @@
 
 	let scores = $derived.by<ModelScore[]>(() => {
 		if (!scoresPayload) return [];
-		const subsetList = scoresPayload.subsets;
-		const splitList = scoresPayload.splits;
+		// Includes subsets and splits that no model has results for.
+		const requiredSubsets = scoresPayload.requiredSubsets?.length
+			? scoresPayload.requiredSubsets
+			: scoresPayload.subsets;
+		const splitList = scoresPayload.requiredSplits?.length
+			? scoresPayload.requiredSplits
+			: scoresPayload.splits;
 		const projected = scoresPayload.rows.map((r) => {
 			const flat = projectSubsetScores(r.subsetScores, splitMode, splitList);
 			// Mean over subsets; null on any missing subset cell.
@@ -167,7 +172,7 @@
 			let sum = 0;
 			let n = 0;
 			let complete = true;
-			for (const sub of subsetList) {
+			for (const sub of requiredSubsets) {
 				const v = flat[sub];
 				if (v === undefined) {
 					complete = false;
@@ -177,6 +182,8 @@
 				n++;
 			}
 			if (complete && n > 0) score = sum / n;
+			// The API's score covers all splits.
+			if (splitMode === 'all') score = r.score;
 			return {
 				model: r.model,
 				experiments: r.experiments,

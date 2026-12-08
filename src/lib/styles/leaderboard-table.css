@@ -339,7 +339,7 @@
 	--type-tint: var(--tint-orange-fg);
 }
 [data-model-type='late-interaction'] {
-	--type-tint: var(--tint-green-fg);
+	--type-tint: var(--tint-teal-fg);
 }
 [data-model-type='sparse'] {
 	--type-tint: var(--tint-amber-fg);
@@ -348,7 +348,7 @@
 	--type-tint: var(--tint-purple-fg);
 }
 [data-model-type='hybrid'] {
-	--type-tint: var(--tint-teal-fg);
+	--type-tint: var(--tint-green-fg);
 }
 [data-model-type] .tbl-model-name {
 	color: var(--type-tint, inherit);

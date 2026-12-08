@@ -8,6 +8,14 @@ export type BenchmarkAggregation =
 	| 'mean_subset'
 	| 'custom_groups';
 
+// The aggregate metrics a benchmark can be scored or ranked by.
+export type SummaryMetric =
+	| 'mean_task'
+	| 'mean_task_type'
+	| 'mean_subset'
+	| 'mean_public'
+	| 'mean_private';
+
 // One labeled group within a custom-grouping dimension. Mirrors the backend's
 // CustomGroup — `description` is optional prose surfaced as the column
 // tooltip; falls back to a generic sentence when absent.
@@ -216,6 +224,8 @@ export interface SummaryRow {
 	maxTokens: number | null;
 	// `null` when the model is missing any task / task-type cell. Don't average
 	// partial coverage — it would silently outrank fully-evaluated peers.
+	// `meanTask` holds the benchmark's primary metric, which isn't always the
+	// mean over tasks — see `BenchmarkSummary.primaryMetric`.
 	meanTask: number | null;
 	meanTaskType: number | null;
 	// Public/Private split means for benchmarks that hold out a private task
@@ -227,9 +237,11 @@ export interface SummaryRow {
 	// every existing per-task UI; the language filter overrides via
 	// the lazy /per-task endpoint when it lands.
 	scoresByTask: Record<string, number>;
+	// task -> subset -> score; only for benchmarks that weight subsets equally.
+	scoresBySubset?: Record<string, Record<string, number>> | null;
 	// dimension name -> group label -> score, for benchmarks that declare
-	// custom groupings. The *language* filter recomputes this server-side
-	// (aggregators.py's _recompute_lenient_custom_groups); the client-side
+	// custom groupings. A group needs a score for each of its tasks, also under
+	// the language filter, which the server applies. The client-side
 	// task-type/domain/modality sidebar filters recompute it too, via
 	// CustomGroup.tasks (see filters.svelte.ts's customGroupTaskLookup) —
 	// except for scoped (tasksComplete === false) groups, which stay frozen
@@ -264,6 +276,17 @@ export interface BenchmarkSummary {
 	// Mirrors `Benchmark.showZeroShot` — SummaryTable hides the Zero-shot
 	// column when False (ViDoRe / RTEB, where the metric is uniformly 100%).
 	showZeroShot?: boolean;
+	// How the backend scores and ranks the rows; `$lib/ranking` applies the
+	// same rules when the task set is narrowed. Absent on an older API.
+	// Tasks that count towards the means and the rank (RTEB: public ones only).
+	rankedTasks?: string[];
+	// The metric in `meanTask`. `applyFilters` sets it to `mean_task` under a
+	// language filter, where the API sends the mean over tasks instead.
+	primaryMetric?: SummaryMetric | null;
+	// Metrics the rank is based on, in order; empty when ranked by Borda count.
+	sortBy?: SummaryMetric[];
+	// task -> subsets that count towards Mean (Subset).
+	subsetsByTask?: Record<string, string[]> | null;
 	// Frontend-only, set by `applyFilters`: `rowId`s on the size vs.
 	// Mean (Task) Pareto frontier of the filtered rows (see `$lib/pareto`).
 	// Computed before the name search narrows rows, so searching doesn't
@@ -326,9 +349,7 @@ export interface TaskScoreRow {
 	// `null` when the model wasn't evaluated on every subset of this task —
 	// rendering a partial-coverage mean would falsely outrank fully-scored
 	// peers, so the API leaves it blank. Each subset's contribution is the
-	// max across the splits the model ran, so this stays comparable between
-	// models that ran only ``test`` and models that ran both ``validation``
-	// and ``test``.
+	// mean across its splits.
 	score: number | null;
 	// Nested map: subset → split → score. Missing inner keys mean the
 	// model wasn't evaluated on that (subset, split) cell. The frontend
@@ -350,6 +371,10 @@ export interface TaskScores {
 	// only have ``["test"]``; tasks declaring multiple ``eval_splits``
 	// (e.g. MassiveIntentClassification) surface both.
 	splits: string[];
+	// What a run needs for a score, including subsets and splits that no model
+	// has results for. Absent on an older API.
+	requiredSubsets?: string[];
+	requiredSplits?: string[];
 	rows: TaskScoreRow[];
 }
 

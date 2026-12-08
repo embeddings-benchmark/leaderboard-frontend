@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { BenchmarkSummary } from '$lib/types';
+	import { primaryMetricLabel } from '$lib/ranking';
 	import {
 		SIZE_FRONTIER_COLOR,
 		bestProprietaryRow,
@@ -61,8 +62,8 @@
 
 <div class="wrap">
 	<p class="muted">
-		Mean (Task) score vs. number of active parameters (log scale). Bubble size scales with embedding
-		dimension; models without an embedding (e.g. rerankers) are diamonds. Color shows max-token
+		{primaryMetricLabel(summary)} score vs. number of active parameters (log scale). Bubble size scales
+		with embedding dimension; models without an embedding (e.g. rerankers) are diamonds. Color shows max-token
 		length. Hover a point for the model name.
 	</p>
 	<FrontierChart

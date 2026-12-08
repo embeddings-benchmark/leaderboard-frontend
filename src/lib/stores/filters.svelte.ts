@@ -2,9 +2,17 @@ import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { BenchmarkSummary, CustomGrouping, ModelType, SummaryRow, TaskMeta } from '$lib/types';
-import { modelSearchKey, rowId } from '$lib/format';
+import { modelSearchKey } from '$lib/format';
 import { opennessMeets, OPENNESS_FILTERABLE } from '$lib/openness';
 import { paretoFrontier, paretoRanges } from '$lib/pareto';
+import {
+	lenientMean,
+	rankedTasks,
+	rankRows,
+	renumber,
+	strictMean,
+	zeroShotPct
+} from '$lib/ranking';
 import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
@@ -519,18 +527,9 @@ interface NarrowingResult {
 	// summary.customGroupings narrowed like taskTypesOut narrows taskTypes —
 	// empty groups/dimensions drop out.
 	customGroupingsOut: CustomGrouping[];
-	perRowAgg: WeakMap<
-		SummaryRow,
-		{
-			meanTask: number | null;
-			meanTaskType: number | null;
-			scoresByTaskType: Record<string, number>;
-			scoresByCustomGroup: Record<string, Record<string, number>>;
-		}
-	>;
-	// Per-task sorted (name, score) lists — backs the Borda cache,
-	// independent of the row filter (intersected at compute time).
-	sortedByTask: Map<string, readonly { name: string; v: number }[]>;
+	// Rows scored and ranked over the visible tasks, before any row filter.
+	// `null` until first needed; unused in fullView.
+	rankedRows: SummaryRow[] | null;
 }
 const _narrowingCache = new WeakMap<BenchmarkSummary, NarrowingResult>();
 
@@ -582,8 +581,11 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		taskTypesOut = summary.taskTypes.filter((t) => visibleTaskTypes.has(t));
 		taskNamesOut = summary.tasks.filter((t) => visibleTaskNames.has(t));
 		// Bucket once so the per-row aggregate loop is O(rows × visibleTasks).
+		// Like the backend, skip tasks without results or that don't count.
 		const customGroupTaskLookupByDim = customGroupTaskLookup(summary);
+		const scoredTasks = new Set(rankedTasks(summary, taskNamesOut));
 		for (const t of visibleTasks) {
+			if (!scoredTasks.has(t.name)) continue;
 			const arr = tasksByType.get(t.type);
 			if (arr) arr.push(t.name);
 			else tasksByType.set(t.type, [t.name]);
@@ -625,11 +627,67 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		tasksByType,
 		customGroupTasksByLabel,
 		customGroupingsOut,
-		perRowAgg: new WeakMap(),
-		sortedByTask: new Map()
+		rankedRows: null
 	};
 	_narrowingCache.set(summary, result);
 	return result;
+}
+
+// Recompute scores and ranks over the visible tasks.
+function scoreAndRank(
+	summary: BenchmarkSummary,
+	narrow: NarrowingResult,
+	lenient: boolean
+): SummaryRow[] {
+	const { taskNamesOut, taskTypesOut, tasksByType, customGroupTasksByLabel, customGroupingsOut } =
+		narrow;
+	const tasks = rankedTasks(summary, taskNamesOut);
+	// Under a language filter the API averages the scores a model has. Ranks
+	// and custom groups still need every score.
+	const mean = lenient ? lenientMean : strictMean;
+
+	return rankRows(summary, tasks).map(({ row, rank, metrics }) => {
+		const meanOver = (names: readonly string[]) => mean(names.map((t) => row.scoresByTask[t]));
+
+		const scoresByTaskType: Record<string, number> = {};
+		for (const tt of taskTypesOut) {
+			const typeMean = meanOver(tasksByType.get(tt) ?? []);
+			if (typeMean !== null) scoresByTaskType[tt] = typeMean;
+		}
+
+		const scoresByCustomGroup: Record<string, Record<string, number>> = {};
+		for (const dim of customGroupingsOut) {
+			const dimOut: Record<string, number> = {};
+			for (const g of dim.groups) {
+				// Scoped groups can't be recomputed from whole-task scores, so they
+				// keep the server's value.
+				const v =
+					g.tasksComplete === false
+						? row.scoresByCustomGroup?.[dim.name]?.[g.label]
+						: strictMean(
+								(customGroupTasksByLabel.get(dim.name)?.get(g.label) ?? []).map(
+									(t) => row.scoresByTask[t]
+								)
+							);
+				if (v != null) dimOut[g.label] = v;
+			}
+			if (Object.keys(dimOut).length > 0) scoresByCustomGroup[dim.name] = dimOut;
+		}
+
+		return {
+			...row,
+			rank,
+			// Older APIs don't say which tasks count or list trained-on tasks
+			// without results, so keep their percentage.
+			zeroShotPct: summary.rankedTasks?.length ? zeroShotPct(row, tasks) : row.zeroShotPct,
+			meanTask: lenient ? meanOver(tasks) : metrics[summary.primaryMetric ?? 'mean_task'],
+			meanTaskType: lenient
+				? lenientMean([...tasksByType.values()].map(meanOver))
+				: metrics.mean_task_type,
+			scoresByTaskType,
+			scoresByCustomGroup
+		};
+	});
 }
 
 export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
@@ -649,16 +707,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	const lenient =
 		filters.languages.size > 0 && filters.languages.size < filters.availableLanguages.length;
 	const narrow = narrowTasks(summary, lenient);
-	const {
-		fullView,
-		visibleTasks,
-		taskTypesOut,
-		taskNamesOut,
-		tasksByType,
-		customGroupTasksByLabel,
-		customGroupingsOut,
-		perRowAgg
-	} = narrow;
+	const { fullView, visibleTasks, taskTypesOut, taskNamesOut, customGroupingsOut } = narrow;
 
 	// All tasks filtered out → drop rows too; otherwise the table renders model
 	// names with all-`—` aggregates.
@@ -726,118 +775,15 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		return true;
 	};
 
-	let candidates: SummaryRow[];
+	// Every row, scored and ranked over the visible tasks.
+	let allRows: SummaryRow[];
 	if (fullView) {
-		candidates = summary.rows.filter(passesRowFilter);
+		allRows = summary.rows;
 	} else {
-		// Strict (no language filter): every visible task must be present.
-		// Lenient (language filter on): any present value contributes — matches
-		// the backend's `_skipna_false_mean` policy.
-		const meanOrNull = (sum: number, n: number, total: number): number | null => {
-			if (lenient) return n > 0 ? sum / n : null;
-			return total > 0 && n === total ? sum / total : null;
-		};
-		const computeAgg = (row: SummaryRow) => {
-			let taskSum = 0;
-			let taskN = 0;
-			for (const t of taskNamesOut) {
-				const v = row.scoresByTask[t];
-				if (v !== undefined) {
-					taskSum += v;
-					taskN++;
-				}
-			}
-			const meanTask = meanOrNull(taskSum, taskN, taskNamesOut.length);
-
-			const scoresByTaskType: Record<string, number> = {};
-			for (const tt of taskTypesOut) {
-				const typeTasks = tasksByType.get(tt);
-				if (!typeTasks || typeTasks.length === 0) continue;
-				let typeSum = 0;
-				let typeN = 0;
-				for (const name of typeTasks) {
-					const v = row.scoresByTask[name];
-					if (v !== undefined) {
-						typeSum += v;
-						typeN++;
-					}
-				}
-				const typeMean = meanOrNull(typeSum, typeN, typeTasks.length);
-				if (typeMean !== null) scoresByTaskType[tt] = typeMean;
-			}
-
-			let mttSum = 0;
-			let mttN = 0;
-			for (const tt of taskTypesOut) {
-				const v = scoresByTaskType[tt];
-				if (v !== undefined) {
-					mttSum += v;
-					mttN++;
-				}
-			}
-			const meanTaskType = meanOrNull(mttSum, mttN, taskTypesOut.length);
-
-			// Same bucket-and-average as scoresByTaskType above, keyed by
-			// (dimension, label) via customGroupTasksByLabel instead of task type.
-			const scoresByCustomGroup: Record<string, Record<string, number>> = {};
-			for (const [dim, byLabel] of customGroupTasksByLabel) {
-				const dimOut: Record<string, number> = {};
-				for (const [label, tasks] of byLabel) {
-					let groupSum = 0;
-					let groupN = 0;
-					for (const name of tasks) {
-						const v = row.scoresByTask[name];
-						if (v !== undefined) {
-							groupSum += v;
-							groupN++;
-						}
-					}
-					const groupMean = meanOrNull(groupSum, groupN, tasks.length);
-					if (groupMean !== null) dimOut[label] = groupMean;
-				}
-				if (Object.keys(dimOut).length > 0) scoresByCustomGroup[dim] = dimOut;
-			}
-
-			// Scoped groups never get a bucket above, so carry the row's
-			// original server value through instead of leaving it missing.
-			for (const dim of customGroupingsOut) {
-				for (const g of dim.groups) {
-					if (g.tasksComplete !== false) continue;
-					const v = row.scoresByCustomGroup?.[dim.name]?.[g.label];
-					if (v === undefined) continue;
-					let dimOut = scoresByCustomGroup[dim.name];
-					if (!dimOut) {
-						dimOut = {};
-						scoresByCustomGroup[dim.name] = dimOut;
-					}
-					dimOut[g.label] = v;
-				}
-			}
-
-			return { meanTask, meanTaskType, scoresByTaskType, scoresByCustomGroup };
-		};
-
-		candidates = [];
-		for (const row of summary.rows) {
-			if (
-				!passesRowFilter(row) ||
-				!taskNamesOut.some((task) => Number.isFinite(row.scoresByTask[task]))
-			)
-				continue;
-			let agg = perRowAgg.get(row);
-			if (!agg) {
-				agg = computeAgg(row);
-				perRowAgg.set(row, agg);
-			}
-			candidates.push({
-				...row,
-				meanTask: agg.meanTask,
-				meanTaskType: agg.meanTaskType,
-				scoresByTaskType: agg.scoresByTaskType,
-				scoresByCustomGroup: agg.scoresByCustomGroup
-			});
-		}
+		narrow.rankedRows ??= scoreAndRank(summary, narrow, lenient);
+		allRows = narrow.rankedRows;
 	}
+	const candidates = allRows.filter(passesRowFilter);
 
 	// Like rank, the frontier ignores the name search (a find-in-table
 	// gesture): searching "e5" must not mark the best e5 models as Pareto
@@ -846,67 +792,9 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	const paretoRangesById = paretoRanges(candidates, paretoModels);
 	const rows = candidates;
 
-	// Re-rank: fresh Borda when tasks narrowed; renumber 1..N when only rows
-	// narrowed; keep API ranks for name-search-only (find-in-table gesture).
-	let rankedRows: typeof rows;
-	if (fullView) {
-		if (rowFilterActive) {
-			let rank = 0;
-			rankedRows = rows.map((row, i) => {
-				if (i === 0 || rows[i - 1].rank !== row.rank) rank = i + 1;
-				return { ...row, rank };
-			});
-		} else {
-			rankedRows = rows;
-		}
-	} else {
-		const { sortedByTask } = narrow;
-		if (sortedByTask.size === 0) {
-			for (const taskName of taskNamesOut) {
-				const ranked: { name: string; v: number }[] = [];
-				for (const r of summary.rows) {
-					const v = r.scoresByTask[taskName];
-					if (Number.isFinite(v)) ranked.push({ name: rowId(r), v });
-				}
-				ranked.sort((a, b) => b.v - a.v);
-				sortedByTask.set(taskName, ranked);
-			}
-		}
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const visibleNames = new Set<string>();
-		for (const r of rows) visibleNames.add(rowId(r));
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const bordaPoints = new Map<string, number>();
-		for (const taskName of taskNamesOut) {
-			const ranked = sortedByTask.get(taskName);
-			if (!ranked) continue;
-			const scored = ranked.filter((r) => visibleNames.has(r.name));
-			for (let start = 0; start < scored.length; ) {
-				let end = start + 1;
-				while (end < scored.length && scored[end].v === scored[start].v) end++;
-				// Tied runs share the average of their one-based task ranks.
-				const points = visibleNames.size - (start + 1 + end) / 2;
-				for (let i = start; i < end; i++) {
-					const id = scored[i].name;
-					bordaPoints.set(id, (bordaPoints.get(id) ?? 0) + points);
-				}
-				start = end;
-			}
-		}
-		let rank = 0;
-		rankedRows = rows
-			.map((row) => ({ row, borda: bordaPoints.get(rowId(row)) ?? 0 }))
-			.sort((a, b) => {
-				if (a.borda !== b.borda) return b.borda - a.borda;
-				const am = a.row.meanTask ?? -Infinity;
-				const bm = b.row.meanTask ?? -Infinity;
-				return bm - am;
-			})
-			.map(({ row, borda }, i, sorted) => {
-				if (i === 0 || sorted[i - 1].borda !== borda) rank = i + 1;
-				return { ...row, rank };
-			});
-	}
+	// Ranks compare all models, like the API's. Row filters hide models and
+	// renumber the rest; name search alone keeps the original ranks.
+	const rankedRows = rowFilterActive ? renumber(rows) : rows;
 
 	return {
 		...summary,
@@ -914,6 +802,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		tasks: taskNamesOut,
 		tasksMeta: visibleTasks,
 		customGroupings: customGroupingsOut,
+		primaryMetric: lenient ? 'mean_task' : summary.primaryMetric,
 		rows: q ? rankedRows.filter(matchesQuery) : rankedRows,
 		paretoModels,
 		paretoRanges: paretoRangesById

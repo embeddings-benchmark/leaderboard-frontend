@@ -2,6 +2,7 @@ import type { Data, Layout } from 'plotly.js';
 import type { BenchmarkSummary } from '$lib/types';
 import { rowId } from '$lib/format';
 import { datedRows } from '$lib/pareto';
+import { primaryMetricLabel } from '$lib/ranking';
 
 const RADAR_LINE_COLORS = ['#EE4266', '#00a6ed', '#ECA72C', '#B42318', '#3CBBB1'];
 
@@ -92,7 +93,8 @@ export function performanceSizePlot(
 		mode: 'markers',
 		type: 'scatter',
 		hovertemplate:
-			'<b>%{text}</b><br>Mean(Task): %{y:.2f}<br>Active parameters: %{customdata[2]}<br>' +
+			`<b>%{text}</b><br>${primaryMetricLabel(summary)}: %{y:.2f}<br>` +
+			'Active parameters: %{customdata[2]}<br>' +
 			'Total parameters: %{customdata[3]}<br>' +
 			'Max tokens: %{customdata[0]}<br>Embedding dim: %{customdata[1]}<br>' +
 			'Rank: %{customdata[4]}<extra></extra>',
@@ -162,7 +164,7 @@ export function performanceSizePlot(
 
 	const layout: Partial<Layout> = {
 		xaxis: { title: { text: 'Number of Active Parameters' }, type: 'log' },
-		yaxis: { title: { text: 'Mean (Task) score' } },
+		yaxis: { title: { text: `${primaryMetricLabel(summary)} score` } },
 		showlegend: false,
 		shapes:
 			refY == null
@@ -232,7 +234,7 @@ export function performanceOverTimePlot(
 		customdata: names,
 		mode: 'text+markers',
 		type: 'scatter',
-		hovertemplate: '<b>%{customdata}</b><br>%{x|%Y-%m-%d}<br>Mean(Task): %{y:.2f}<extra></extra>',
+		hovertemplate: `<b>%{customdata}</b><br>%{x|%Y-%m-%d}<br>${primaryMetricLabel(summary)}: %{y:.2f}<extra></extra>`,
 		texttemplate: isPinned.map((p, i) => (p ? names[i] : '')),
 		textposition: 'top center',
 		textfont: { size: 12, color: PIN_RING },
@@ -258,7 +260,7 @@ export function performanceOverTimePlot(
 
 	const layout: Partial<Layout> = {
 		xaxis: { title: { text: 'Release Date' }, type: 'date' },
-		yaxis: { title: { text: 'Mean (Task) score' } },
+		yaxis: { title: { text: `${primaryMetricLabel(summary)} score` } },
 		showlegend: false
 	};
 

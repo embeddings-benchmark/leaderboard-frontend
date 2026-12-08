@@ -12,7 +12,6 @@
 	import ModelHoverPortal from './ModelHoverPortal.svelte';
 	import PinButton from './PinButton.svelte';
 	import SortHeader from './SortHeader.svelte';
-	import { onMount } from 'svelte';
 
 	// Real per-(model, experiment variant, language) scores from
 	// `/v1/benchmarks/{name}/per-language`. Lazy-fetched on tab mount so
@@ -35,11 +34,6 @@
 			}
 		}
 		return m;
-	});
-	onMount(() => {
-		loadPerLanguage(summary.benchmarkName).then((d) => {
-			data = d;
-		});
 	});
 	function langScore(row: SummaryRow, lang: string): number | null {
 		const v = scoresByModel.get(rowId(row))?.[lang];
@@ -66,6 +60,9 @@
 		// Mirrors `Benchmark.language_view`. `'all'` = union of every
 		// task's languages. Parent hides the tab when not set.
 		languageView: string[] | 'all';
+		// The picked tasks / languages; `undefined` when not narrowed.
+		tasks?: readonly string[];
+		languages?: readonly string[];
 		// See `SummaryTable.svelte` — `false` when the pane is mounted but
 		// hidden behind another tab. Inactive panes skip the pin-state
 		// subscription so pin clicks elsewhere don't invalidate this
@@ -74,9 +71,52 @@
 		// See `SummaryTable.svelte` — forwarded to `ModelCellName`.
 		benchmarkModalities?: string[];
 	}
-	let { summary, languageView, active = true, benchmarkModalities = undefined }: Props = $props();
+	let {
+		summary,
+		languageView,
+		tasks,
+		languages,
+		active = true,
+		benchmarkModalities = undefined
+	}: Props = $props();
+
+	// Strings, so a recomputed summary with the same scope doesn't refetch.
+	let taskScope = $derived(tasks?.join('\n') ?? '');
+	let languageScope = $derived(languages?.join('\n') ?? '');
+	let benchmarkName = $derived(summary.benchmarkName);
+	$effect(() => {
+		const name = benchmarkName;
+		const scope = {
+			tasks: taskScope ? taskScope.split('\n') : undefined,
+			languages: languageScope ? languageScope.split('\n') : undefined
+		};
+		let stale = false;
+		// Debounced like the summary's language refetch.
+		const timer = setTimeout(
+			() => {
+				loadPerLanguage(name, scope).then(
+					(d) => {
+						if (!stale) data = d;
+					},
+					() => {
+						// Don't show scores that belong to other filters.
+						if (!stale) data = null;
+					}
+				);
+			},
+			scope.tasks || scope.languages ? 300 : 0
+		);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	});
 
 	let LANGUAGES = $derived.by(() => {
+		const picked = languages ? new Set(languages) : null;
+		return viewLanguages.filter((lang) => !picked || picked.has(lang));
+	});
+	let viewLanguages = $derived.by(() => {
 		if (languageView === 'all') {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 			const seen = new Set<string>();
@@ -110,6 +150,12 @@
 		}
 		let bestMeanV = -Infinity;
 		let worstMeanV = Infinity;
+		// The mean needs a score for every language that any model has one for,
+		// so models aren't compared on different languages.
+		let required = 0;
+		for (const lang of LANGUAGES) {
+			if (data?.rows.some((r) => typeof r.scoresByLanguage[lang] === 'number')) required++;
+		}
 		for (const r of summary.rows) {
 			let sum = 0;
 			let n = 0;
@@ -121,7 +167,7 @@
 				if (v > best[lang]) best[lang] = v;
 				if (v < worst[lang]) worst[lang] = v;
 			}
-			const mean = n > 0 ? sum / n : null;
+			const mean = n > 0 && n === required ? sum / n : null;
 			rowMeanMap.set(r, mean);
 			if (mean != null) {
 				if (mean > bestMeanV) bestMeanV = mean;
