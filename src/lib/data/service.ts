@@ -1,6 +1,6 @@
 import { building } from '$app/environment';
 import { resolve } from '$app/paths';
-import { buildSlugIndex, modelPath, slug, type SlugIndex } from '$lib/format';
+import { buildSlugIndex, dedupeRows, modelPath, rowId, slug, type SlugIndex } from '$lib/format';
 import { PUBLIC_API_URL } from '$env/static/public';
 import type {
 	Benchmark,
@@ -115,6 +115,8 @@ const _enrichedSummaries = new WeakSet<BenchmarkSummary>();
 function enrichSummary(s: BenchmarkSummary): BenchmarkSummary {
 	if (_enrichedSummaries.has(s)) return s;
 	for (const row of s.rows) fillOrgAndDisplay(row.model);
+	// Rows arrive in rank order, so the better-ranked duplicate is kept.
+	s.rows = dedupeRows(s.rows, rowId, s.benchmarkName);
 	// Dedupe required: MTEB(cmn, v1) ships duplicate task names, which crash
 	// keyed `{#each}` blocks downstream.
 	s.taskTypes = [...new Set(s.taskTypes)].sort((a, b) => a.localeCompare(b));
@@ -125,6 +127,7 @@ function enrichSummary(s: BenchmarkSummary): BenchmarkSummary {
 
 function enrichTaskScores(s: TaskScores): TaskScores {
 	for (const row of s.rows) fillOrgAndDisplay(row.model);
+	s.rows = dedupeRows(s.rows, rowId, s.task.name);
 	return s;
 }
 
@@ -137,8 +140,24 @@ function normalizeTaskMeta(t: TaskMeta): TaskMeta {
 	return t;
 }
 
+// Rows arrive in no useful order; keep the duplicate covering more languages.
+function enrichPerLanguage(s: BenchmarkPerLanguage): BenchmarkPerLanguage {
+	s.rows = dedupeRows(
+		s.rows,
+		(r) => rowId({ model: { name: r.modelName }, experiments: r.experiments }),
+		s.benchmarkName,
+		(r) => Object.keys(r.scoresByLanguage).length
+	);
+	return s;
+}
+
 function enrichModelScores(s: ModelScores): ModelScores {
 	fillOrgAndDisplay(s.model);
+	s.rows = dedupeRows(
+		s.rows,
+		(r) => JSON.stringify([r.benchmarkName, rowId({ model: s.model, experiments: r.experiments })]),
+		s.model.name
+	);
 	return s;
 }
 
@@ -200,9 +219,11 @@ export async function loadPerLanguage(
 		.filter((key) => scope[key]?.length)
 		.map((key) => `${key}=${[...scope[key]!].sort().map(encodeURIComponent).join(',')}`);
 	const qs = params.length ? `?${params.join('&')}` : '';
-	return cachedHttp<BenchmarkPerLanguage>(
-		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language${qs}`,
-		fetchFn
+	return enrichPerLanguage(
+		await cachedHttp<BenchmarkPerLanguage>(
+			`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language${qs}`,
+			fetchFn
+		)
 	);
 }
 
