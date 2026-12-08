@@ -10,7 +10,6 @@ import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
 export type ZeroShotMode = 'allow_all' | 'remove_unknown' | 'only_zero_shot';
-export type Availability = 'both' | 'open' | 'proprietary';
 export type InstructionMode = 'both' | 'only_instruction' | 'only_non_instruction';
 
 // Model-size slider works in log10 of millions of params: 0 → 1M, 6 → 1T.
@@ -42,7 +41,6 @@ interface FiltersState {
 	// Inactive until the user moves the slider; once on, also drops unsized models.
 	sizeActive: boolean;
 	zeroShot: ZeroShotMode;
-	availability: Availability;
 	instructions: InstructionMode;
 	sentenceTransformersOnly: boolean;
 	// Drops rows for experiment/ablation variants (`SummaryRow.experiments`
@@ -60,7 +58,6 @@ function defaultState(): FiltersState {
 		maxModelSizeM: SIZE_MAX_M,
 		sizeActive: false,
 		zeroShot: 'allow_all',
-		availability: 'both',
 		instructions: 'both',
 		sentenceTransformersOnly: false,
 		excludeExperiments: false,
@@ -249,8 +246,6 @@ function createFilters() {
 			if (Number.isFinite(maxN)) state.maxModelSizeM = maxN;
 			state.sizeActive = true;
 		}
-		const avail = p.get('avail');
-		if (avail === 'open' || avail === 'proprietary' || avail === 'both') state.availability = avail;
 		const inst = p.get('inst');
 		if (inst === 'only_instruction' || inst === 'only_non_instruction' || inst === 'both') {
 			state.instructions = inst;
@@ -288,7 +283,6 @@ function createFilters() {
 				q: state.nameQuery || null,
 				minSize: state.sizeActive ? String(state.minModelSizeM) : null,
 				maxSize: state.sizeActive ? String(state.maxModelSizeM) : null,
-				avail: state.availability !== 'both' ? state.availability : null,
 				inst: state.instructions !== 'both' ? state.instructions : null,
 				zs: state.zeroShot !== 'allow_all' ? state.zeroShot : null,
 				st: state.sentenceTransformersOnly ? '1' : null,
@@ -312,7 +306,6 @@ function createFilters() {
 		state.maxModelSizeM = state.availableMaxModelSizeM;
 		state.sizeActive = false;
 		state.zeroShot = 'allow_all';
-		state.availability = 'both';
 		state.instructions = 'both';
 		state.sentenceTransformersOnly = false;
 		state.excludeExperiments = false;
@@ -370,13 +363,6 @@ function createFilters() {
 		},
 		set zeroShot(v: ZeroShotMode) {
 			state.zeroShot = v;
-			sync();
-		},
-		get availability() {
-			return state.availability;
-		},
-		set availability(v: Availability) {
-			state.availability = v;
 			sync();
 		},
 		get instructions() {
@@ -692,7 +678,6 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	// Re-rank 1..N when an explicit filter narrows rows; name search alone is a
 	// find-in-table gesture and keeps original ranks.
 	const rowFilterActive =
-		filters.availability !== 'both' ||
 		filters.instructions !== 'both' ||
 		filters.sentenceTransformersOnly ||
 		filters.excludeExperiments ||
@@ -705,9 +690,6 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	// Every row filter except the name search — see `paretoModels` below.
 	const passesRowFilter = (row: SummaryRow): boolean => {
 		const m = row.model;
-		if (filters.availability === 'open' && !m.openWeights) return false;
-		if (filters.availability === 'proprietary' && m.openWeights) return false;
-
 		if (filters.instructions === 'only_instruction' && !m.instructionTuned) return false;
 		if (filters.instructions === 'only_non_instruction' && m.instructionTuned) return false;
 
@@ -838,7 +820,11 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 
 		candidates = [];
 		for (const row of summary.rows) {
-			if (!passesRowFilter(row)) continue;
+			if (
+				!passesRowFilter(row) ||
+				!taskNamesOut.some((task) => Number.isFinite(row.scoresByTask[task]))
+			)
+				continue;
 			let agg = perRowAgg.get(row);
 			if (!agg) {
 				agg = computeAgg(row);
@@ -869,14 +855,18 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 			return { ...r, btScore: e?.score ?? null, btScoreLow: null, btScoreHigh: null };
 		});
 	}
-	const rows = q ? candidates.filter(matchesQuery) : candidates;
+	const rows = candidates;
 
 	// Re-rank: fresh Borda when tasks narrowed; renumber 1..N when only rows
 	// narrowed; keep API ranks for name-search-only (find-in-table gesture).
 	let rankedRows: typeof rows;
 	if (fullView) {
 		if (rowFilterActive) {
-			rankedRows = rows.map((row, i) => ({ ...row, rank: i + 1 }));
+			let rank = 0;
+			rankedRows = rows.map((row, i) => {
+				if (i === 0 || rows[i - 1].rank !== row.rank) rank = i + 1;
+				return { ...row, rank };
+			});
 		} else {
 			rankedRows = rows;
 		}
@@ -887,10 +877,9 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 				const ranked: { name: string; v: number }[] = [];
 				for (const r of summary.rows) {
 					const v = r.scoresByTask[taskName];
-					if (v !== undefined) ranked.push({ name: rowId(r), v });
+					if (Number.isFinite(v)) ranked.push({ name: rowId(r), v });
 				}
-				// Stable tie-break by name for deterministic Borda points.
-				ranked.sort((a, b) => b.v - a.v || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+				ranked.sort((a, b) => b.v - a.v);
 				sortedByTask.set(taskName, ranked);
 			}
 		}
@@ -902,15 +891,20 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		for (const taskName of taskNamesOut) {
 			const ranked = sortedByTask.get(taskName);
 			if (!ranked) continue;
-			let visibleCount = 0;
-			for (const r of ranked) if (visibleNames.has(r.name)) visibleCount++;
-			let i = 0;
-			for (const r of ranked) {
-				if (!visibleNames.has(r.name)) continue;
-				bordaPoints.set(r.name, (bordaPoints.get(r.name) ?? 0) + (visibleCount - i));
-				i++;
+			const scored = ranked.filter((r) => visibleNames.has(r.name));
+			for (let start = 0; start < scored.length; ) {
+				let end = start + 1;
+				while (end < scored.length && scored[end].v === scored[start].v) end++;
+				// Tied runs share the average of their one-based task ranks.
+				const points = visibleNames.size - (start + 1 + end) / 2;
+				for (let i = start; i < end; i++) {
+					const id = scored[i].name;
+					bordaPoints.set(id, (bordaPoints.get(id) ?? 0) + points);
+				}
+				start = end;
 			}
 		}
+		let rank = 0;
 		rankedRows = rows
 			.map((row) => ({ row, borda: bordaPoints.get(rowId(row)) ?? 0 }))
 			.sort((a, b) => {
@@ -919,7 +913,10 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 				const bm = b.row.meanTask ?? -Infinity;
 				return bm - am;
 			})
-			.map(({ row }, i) => ({ ...row, rank: i + 1 }));
+			.map(({ row, borda }, i, sorted) => {
+				if (i === 0 || sorted[i - 1].borda !== borda) rank = i + 1;
+				return { ...row, rank };
+			});
 	}
 
 	return {
@@ -928,7 +925,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		tasks: taskNamesOut,
 		tasksMeta: visibleTasks,
 		customGroupings: customGroupingsOut,
-		rows: rankedRows,
+		rows: q ? rankedRows.filter(matchesQuery) : rankedRows,
 		paretoModels,
 		paretoRanges: paretoRangesById
 	};

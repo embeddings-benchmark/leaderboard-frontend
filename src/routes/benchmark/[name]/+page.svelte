@@ -26,7 +26,7 @@
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
-	import { apiUrl, isIconUrl, sortModalities } from '$lib/format';
+	import { experimentLabel, apiUrl, isIconUrl, sortModalities } from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
 	import { sanitizeFilename, type CsvCell } from '$lib/csv';
@@ -269,6 +269,7 @@
 		const headers = [
 			'Rank',
 			'Model',
+			'Experiment',
 			'Model Type',
 			'Open Weights',
 			'Instruction Tuned',
@@ -301,6 +302,7 @@
 			return [
 				row.rank,
 				m.name,
+				experimentLabel(row.experiments),
 				m.modelType,
 				bool(m.openWeights),
 				bool(m.instructionTuned),
@@ -331,11 +333,12 @@
 
 	function buildPerTaskCsv() {
 		const s = filteredSummary!;
-		const headers = ['Rank', 'Model', ...s.tasks];
+		const headers = ['Rank', 'Model', 'Experiment', ...s.tasks];
 		const pct = (v: number | null | undefined) => (v == null ? null : (v * 100).toFixed(2));
 		const rows: CsvCell[][] = s.rows.map((row) => [
 			row.rank,
 			row.model.name,
+			experimentLabel(row.experiments),
 			...s.tasks.map((t) => pct(row.scoresByTask[t]))
 		]);
 		return { headers, rows };
@@ -390,7 +393,10 @@
 						{/if}
 						<div class="title-text">
 							<h1>{benchmark.displayName}</h1>
-							<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
+							<div class="id-row">
+								<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
+								<CiteBlock kind="benchmark" citation={benchmark.citation} />
+							</div>
 						</div>
 					</div>
 					<p class="desc"><MarkdownText text={benchmark.description} /></p>
@@ -401,7 +407,6 @@
 							Reference paper →
 						</a>
 					{/if}
-					<CiteBlock kind="benchmark" citation={benchmark.citation} />
 				</div>
 				<div class="kpis">
 					<div class="kpi">
@@ -593,9 +598,12 @@
 		font-size: 13px;
 		font-weight: 600;
 	}
-	/* CiteBlock lives inside the hero card now; give it a little air above. */
-	.hero-left :global(.cite) {
-		margin-top: 14px;
+	/* Id pill + cite button share a row under the display name. */
+	.id-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
 	}
 	.kpis {
 		display: flex;

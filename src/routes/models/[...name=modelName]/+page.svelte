@@ -9,7 +9,7 @@
 	import OpennessMeter from '$lib/components/OpennessMeter.svelte';
 	import { opennessScore } from '$lib/openness';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
-	import { sortModalities } from '$lib/format';
+	import { experimentLabel, rowId, sortModalities } from '$lib/format';
 	import ScrollToTopButton from '$lib/components/ScrollToTopButton.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import SkeletonTable from '$lib/components/SkeletonTable.svelte';
@@ -55,6 +55,8 @@
 		if (!payload) return [];
 		return payload.rows.map((r) => ({
 			benchmarkName: r.benchmarkName,
+			runId: rowId({ model, experiments: r.experiments }),
+			experiments: r.experiments,
 			benchmarkDisplay: r.benchmarkDisplayName,
 			rank: r.rank,
 			meanTask: r.meanTask,
@@ -95,7 +97,7 @@
 	function compareHref(modelName: string, seed: BenchScore | null): string {
 		// Local URL builder, not held by $state — plain URLSearchParams is correct.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const params = new URLSearchParams({ model: modelName });
+		const params = new URLSearchParams({ model: seed?.runId ?? modelName });
 		if (seed) params.set('benchmark', seed.benchmarkName);
 		return `${resolve('/compare')}?${params.toString()}`;
 	}
@@ -104,6 +106,7 @@
 		// Zero-shot, Rank, Total Models, Mean (Task), Mean (TaskType).
 		const headers = [
 			'Benchmark',
+			'Experiment',
 			'Zero-shot',
 			'Rank',
 			'Total Models',
@@ -113,6 +116,7 @@
 		const pct = (v: number | null | undefined) => (v == null ? null : (v * 100).toFixed(2));
 		const rows: CsvCell[][] = rawRows.map((s) => [
 			s.benchmarkName,
+			experimentLabel(s.experiments),
 			s.zeroShotPct === -1 ? 'NA' : s.zeroShotPct,
 			s.rank,
 			s.totalModels,
@@ -160,9 +164,12 @@
 					</span>
 				{/each}
 			</div>
-			<h1>
-				<span class="org">{model.org}</span><span class="sl">/</span>{model.displayName}
-			</h1>
+			<div class="title-row">
+				<h1>
+					<span class="org">{model.org}</span><span class="sl">/</span>{model.displayName}
+				</h1>
+				<CiteBlock kind="model" citation={model.citation} />
+			</div>
 			<div class="links">
 				<!-- href returned by compareHref(), which uses resolve('/compare') internally -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
@@ -227,23 +234,6 @@
 					<div class="row">
 						<dt>License</dt>
 						<dd>{model.license}</dd>
-					</div>
-				{/if}
-				{#if model.openness && Object.keys(model.openness).length > 0}
-					<div class="row">
-						<dt>Openness</dt>
-						<dd>
-							<span class="chips">
-								{#each Object.entries(model.openness) as [criterion, met] (criterion)}
-									<span class="badge" class:open={met} class:soft={!met}>{criterion}</span>
-								{/each}
-							</span>
-							{#if model.opennessScore != null}
-								<p class="openness-score">
-									{model.opennessScore}/{Object.keys(model.openness).length} criteria met
-								</p>
-							{/if}
-						</dd>
 					</div>
 				{/if}
 				{#if model.publicTrainingCode}
@@ -367,7 +357,6 @@
 					</div>
 				{/if}
 			</dl>
-			<CiteBlock kind="model" citation={model.citation} />
 		</div>
 		<div class="hero-right">
 			<div class="kpis">
@@ -440,8 +429,12 @@
 <ShareUrlButton />
 
 <style>
-	.hero-left :global(.cite) {
-		margin-top: 10px;
+	/* Cite button sits beside the model name, wrapping under it when narrow. */
+	.title-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 12px;
 	}
 	.hero-right {
 		display: flex;
@@ -555,11 +548,6 @@
 	.spec-list .model-link {
 		font-family: var(--font-mono);
 		font-size: 12px;
-	}
-	.openness-score {
-		margin: 6px 0 0;
-		font-size: 11.5px;
-		color: var(--text-subtle);
 	}
 	@media (max-width: 720px) {
 		.spec-list {
