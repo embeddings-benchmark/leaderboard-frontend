@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	ariaSort,
 	bestPerColumn,
@@ -445,23 +445,29 @@ describe('rowId', () => {
 });
 
 describe('dedupeRows', () => {
-	const r = (name: string, tasks: number, experiments: Record<string, unknown> | null = null) => ({
-		model: { name },
-		experiments,
-		scoresByTask: Object.fromEntries(Array.from({ length: tasks }, (_, i) => [`t${i}`, 0.5]))
+	const rows = [
+		{ id: 'a', n: 1 },
+		{ id: 'b', n: 5 },
+		{ id: 'a', n: 3 }
+	];
+	const key = (r: (typeof rows)[number]) => r.id;
+
+	it('keeps the first row of a repeated key and warns', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(dedupeRows(rows, key, 'bench')).toEqual([rows[0], rows[1]]);
+		expect(warn).toHaveBeenCalledWith('bench: dropped duplicate rows for a');
+		warn.mockRestore();
 	});
 
-	it('keeps the better-covered copy of a duplicated model, in place', () => {
-		const real = r('codefuse-ai/F2LLM-v2-80M', 131);
-		const stray = r('codefuse-ai/F2LLM-v2-80M', 1);
-		const other = r('b', 10);
-		expect(dedupeRows([real, other, stray])).toEqual([real, other]);
-		expect(dedupeRows([stray, other, real])).toEqual([other, real]);
+	it('keeps the heavier row when weighted', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		expect(dedupeRows(rows, key, 'bench', (r) => r.n)).toEqual([rows[1], rows[2]]);
+		warn.mockRestore();
 	});
 
-	it('treats experiment variants as distinct rows', () => {
-		const rows = [r('m', 5), r('m', 5, { colbert: true })];
-		expect(dedupeRows(rows)).toBe(rows);
+	it('returns the same array when nothing repeats', () => {
+		const unique = rows.slice(0, 2);
+		expect(dedupeRows(unique, key, 'bench')).toBe(unique);
 	});
 });
 

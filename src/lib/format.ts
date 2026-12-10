@@ -266,26 +266,28 @@ export function rowId(row: {
 }
 
 /**
- * One row per `rowId`. Some summaries (MTEB(Multilingual, v2), MTEB(Europe,
- * v1)) ship a stray second row for a model (e.g. `codefuse-ai/F2LLM-v2-80M`:
- * one task, no means). A duplicate key throws inside every keyed row
- * `{#each}` and aborts the whole render, so keep the better-covered copy (more
- * task scores; the first on a tie) in its original position.
+ * Drops rows that repeat a key — the backend can ship the same run twice,
+ * which crashes keyed `{#each}` blocks. Keeps the first row of a key, or the
+ * one with the larger `weight`, and warns so the data bug stays visible.
  */
-export function dedupeRows<R extends Parameters<typeof rowId>[0] & { scoresByTask: object }>(
-	rows: R[]
-): R[] {
-	const best = new Map<string, R>();
-	for (const r of rows) {
-		const id = rowId(r);
-		const prev = best.get(id);
-		if (!prev || Object.keys(r.scoresByTask).length > Object.keys(prev.scoresByTask).length) {
-			best.set(id, r);
-		}
+export function dedupeRows<T>(
+	rows: T[],
+	key: (row: T) => string,
+	source: string,
+	weight: (row: T) => number = () => 0
+): T[] {
+	const kept = new Map<string, T>();
+	const repeated = new Set<string>();
+	for (const row of rows) {
+		const k = key(row);
+		const prev = kept.get(k);
+		if (prev !== undefined) repeated.add(k);
+		if (prev === undefined || weight(row) > weight(prev)) kept.set(k, row);
 	}
-	if (best.size === rows.length) return rows;
-	const keep = new Set(best.values());
-	return rows.filter((r) => keep.has(r));
+	if (repeated.size === 0) return rows;
+	console.warn(`${source}: dropped duplicate rows for ${[...repeated].join(', ')}`);
+	const keep = new Set(kept.values());
+	return rows.filter((row) => keep.has(row));
 }
 
 /**
