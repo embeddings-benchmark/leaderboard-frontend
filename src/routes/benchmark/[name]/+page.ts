@@ -5,7 +5,7 @@ import { building } from '$app/environment';
 import { resolve } from '$app/paths';
 import type { EntryGenerator, PageLoad } from './$types';
 import { HttpError, loadBenchmark, loadBenchmarks, loadSlugIndex } from '$lib/data/service';
-import { resolveSlugParam, slug } from '$lib/format';
+import { benchmarkLabel, resolveSlugParam, slug } from '$lib/format';
 import type { Benchmark } from '$lib/types';
 
 export const prerender = !process.env.BUILD_NO_PRERENDER;
@@ -27,7 +27,7 @@ export const load: PageLoad = async ({
 	fetch,
 	url,
 	untrack
-}): Promise<{ benchmark: Benchmark }> => {
+}): Promise<{ benchmark: Benchmark; newerVersions: { name: string; label: string }[] }> => {
 	const { name, redirect: to } = resolveSlugParam(
 		params.name,
 		await loadSlugIndex('benchmarks', fetch),
@@ -46,5 +46,15 @@ export const load: PageLoad = async ({
 		}
 		throw e;
 	});
-	return { benchmark };
+	// The "newer version" banner names them like the cards ("English v2"),
+	// never by their exact name, so it needs their display names.
+	const newerVersions = await Promise.all(
+		(benchmark.newVersion ?? []).map(async (nv) => {
+			const displayName = await loadBenchmark(nv, fetch)
+				.then((b) => b.displayName)
+				.catch(() => benchmark.displayName);
+			return { name: nv, label: benchmarkLabel(nv, displayName) };
+		})
+	);
+	return { benchmark, newerVersions };
 };

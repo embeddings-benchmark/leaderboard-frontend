@@ -339,7 +339,7 @@
 	--type-tint: var(--tint-orange-fg);
 }
 [data-model-type='late-interaction'] {
-	--type-tint: var(--tint-green-fg);
+	--type-tint: var(--tint-teal-fg);
 }
 [data-model-type='sparse'] {
 	--type-tint: var(--tint-amber-fg);
@@ -348,21 +348,19 @@
 	--type-tint: var(--tint-purple-fg);
 }
 [data-model-type='hybrid'] {
-	--type-tint: var(--tint-teal-fg);
+	--type-tint: var(--tint-green-fg);
 }
 [data-model-type] .tbl-model-name {
 	color: var(--type-tint, inherit);
 }
 
-/* Rank pill — shared across SummaryTable and ModelScoreTable so the
-   leaderboard rank reads identically in both views. */
-.rank-pill {
+/* Rank number — plain, no badge or "#". Shared across SummaryTable and
+   ModelScoreTable so the leaderboard rank reads identically in both views. */
+.rank-num {
 	display: inline-block;
-	padding: 2px 8px;
-	font-size: 11px;
+	min-width: 2ch;
+	font-size: 13px;
 	font-weight: 700;
-	border-radius: 999px;
-	background: var(--surface-muted);
 	color: var(--ink-strong);
 	font-variant-numeric: tabular-nums;
 }
@@ -440,11 +438,6 @@
 	align-items: flex-start;
 	gap: 10px;
 }
-.tbl-overview .row-icon {
-	--icon-size: 24px;
-	--icon-font-size: 16px;
-	margin-top: 1px;
-}
 .tbl-overview .row-text {
 	display: flex;
 	flex-direction: column;
@@ -459,11 +452,6 @@
 .tbl-overview .tbl-row-sub {
 	font-size: 11px;
 	color: var(--text-subtle);
-}
-.tbl-overview .tbl-row-id {
-	font-size: 11px;
-	color: var(--text-subtle);
-	font-family: var(--font-mono);
 }
 .tbl-overview .tbl-chips {
 	display: flex;

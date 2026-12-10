@@ -1,21 +1,13 @@
 <script lang="ts">
-	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
+	import type { BenchmarkSummary, SummaryRow, TaskMeta } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import { clampTooltipX, isBoundaryCross } from '$lib/cell-hover';
 	import { stickyHead } from '$lib/actions/sticky-head';
 	import { stickyHScroll } from '$lib/actions/sticky-hscroll';
-	import { resolve } from '$app/paths';
-	import {
-		bestWorstPerColumn,
-		floatPinnedToTop,
-		heat,
-		humanizeType,
-		rowId,
-		slug
-	} from '$lib/format';
+	import { bestWorstPerColumn, floatPinnedToTop, heat, rowId } from '$lib/format';
 	import { createSortState } from '$lib/stores/sort.svelte';
 	import { safeIdle } from '$lib/idle';
-	import MarkdownText from './MarkdownText.svelte';
+	import TaskHoverPortal from './TaskHoverPortal.svelte';
 	import ModelCellName from './ModelCellName.svelte';
 	import ModelHoverPortal from './ModelHoverPortal.svelte';
 	import SortHeader from './SortHeader.svelte';
@@ -98,33 +90,13 @@
 	// Column-header tip — fixed-position portal so it escapes the
 	// sticky <th>'s clipping + stacking context (same pattern as
 	// SummaryTable). One element reused across every column.
-	const TASK_TIP_MAX_WIDTH = 320;
-	type TaskTipState = {
-		visible: boolean;
-		title: string;
-		type: string;
-		mainScore: string;
-		description: string;
-		x: number;
-		y: number;
-	};
-	let taskTip = $state<TaskTipState>({
-		visible: false,
-		title: '',
-		type: '',
-		mainScore: '',
-		description: '',
-		x: 0,
-		y: 0
-	});
-	let taskTipHideTimer: ReturnType<typeof setTimeout> | null = null;
-	const clampTaskTipX = (x: number) => clampTooltipX(x, TASK_TIP_MAX_WIDTH);
-	function cancelTaskTipHide() {
-		if (taskTipHideTimer !== null) {
-			clearTimeout(taskTipHideTimer);
-			taskTipHideTimer = null;
-		}
-	}
+	let taskTipPortal = $state<
+		| {
+				showFor: (t: HTMLElement, name: string, meta?: TaskMeta) => void;
+				hide: () => void;
+		  }
+		| undefined
+	>(undefined);
 	// Lookup keyed by task name — cached by `tasksMeta` identity in a
 	// WeakMap so filter-driven summary recomputes that return the same
 	// `tasksMeta` array don't rebuild the index.
@@ -144,29 +116,10 @@
 		return cached;
 	});
 	function showTaskTip(e: PointerEvent | FocusEvent, taskName: string) {
-		cancelTaskTipHide();
-		const meta = taskMetaByName.get(taskName);
-		const el = e.currentTarget as HTMLElement;
-		const r = el.getBoundingClientRect();
-		taskTip = {
-			visible: true,
-			title: taskName,
-			type: meta?.type ? humanizeType(meta.type) : '',
-			mainScore: meta?.mainScore ?? '',
-			description: meta?.description ?? '',
-			x: clampTaskTipX(r.left + r.width / 2),
-			y: r.bottom
-		};
+		taskTipPortal?.showFor(e.currentTarget as HTMLElement, taskName, taskMetaByName.get(taskName));
 	}
 	function hideTaskTip() {
-		cancelTaskTipHide();
-		taskTipHideTimer = setTimeout(() => {
-			taskTip = { ...taskTip, visible: false };
-			taskTipHideTimer = null;
-		}, 200);
-	}
-	function keepTaskTip() {
-		cancelTaskTipHide();
+		taskTipPortal?.hide();
 	}
 
 	// Task columns are rendered A→Z so wide leaderboards are scannable.
@@ -387,31 +340,7 @@
 		</div>
 	{/if}
 
-	{#if taskTip.visible}
-		<div
-			class="task-tip tip-portal tip-portal-interactive"
-			role="tooltip"
-			style:left="{taskTip.x}px"
-			style:top="{taskTip.y}px"
-			onpointerenter={keepTaskTip}
-			onpointerleave={hideTaskTip}
-		>
-			<a class="task-tip-title" href={resolve('/tasks/[name]', { name: slug(taskTip.title) })}>
-				{taskTip.title}
-			</a>
-			{#if taskTip.type}<span class="task-tip-type">{taskTip.type}</span>{/if}
-			{#if taskTip.mainScore}
-				<span class="task-tip-metric">
-					Metric: <code>{taskTip.mainScore}</code>
-				</span>
-			{/if}
-			{#if taskTip.description}
-				<span class="task-tip-body"><MarkdownText text={taskTip.description} /></span>
-			{:else}
-				<span class="task-tip-empty">No description available.</span>
-			{/if}
-		</div>
-	{/if}
+	<TaskHoverPortal bind:this={taskTipPortal} />
 </div>
 
 <style>
@@ -433,53 +362,5 @@
 		font-size: 11px;
 		font-weight: 500;
 		line-height: 1.4;
-	}
-	.task-tip {
-		min-width: 220px;
-	}
-	.task-tip-title {
-		display: block;
-		font-size: 12px;
-		font-weight: 700;
-		color: var(--tip-fg);
-		margin-bottom: 2px;
-		word-break: break-word;
-		text-decoration: underline;
-		text-decoration-color: color-mix(in srgb, var(--tip-fg) 35%, transparent);
-		text-underline-offset: 2px;
-	}
-	.task-tip-title:hover,
-	.task-tip-title:focus-visible {
-		text-decoration-color: var(--tip-fg);
-	}
-	.task-tip-type {
-		display: block;
-		font-size: 10px;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--primary);
-		margin-bottom: 6px;
-	}
-	.task-tip-metric {
-		display: block;
-		font-size: 11px;
-		color: var(--tip-label);
-		margin-bottom: 6px;
-	}
-	.task-tip-metric code {
-		font-family: var(--font-mono);
-		font-size: 11px;
-		color: var(--tip-fg);
-		background: none;
-		padding: 0;
-	}
-	.task-tip-body {
-		display: block;
-	}
-	.task-tip-empty {
-		display: block;
-		color: var(--tip-label);
-		font-style: italic;
 	}
 </style>

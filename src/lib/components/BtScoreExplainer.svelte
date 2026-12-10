@@ -1,7 +1,7 @@
 <script lang="ts">
 	// "How is the BT score computed?" — plain-language walkthrough with a tiny worked
-	// example, so the Summary table's BT Score column isn't a black box. The same
-	// algorithm lives in `$lib/bt-score` (client) and `mteb/api/bradley_terry.py`.
+	// example, so the Summary table's BT Score isn't a black box. The algorithm
+	// lives in the API (`mteb/benchmarks/_bradley_terry.py`).
 </script>
 
 <details class="bt-score-explainer" id="bt-score">
@@ -28,8 +28,8 @@
 				of matchups.
 			</li>
 			<li>
-				<strong>Uncertainty.</strong> The <em>±</em> is half the width of a 95% bootstrap interval: tasks
-				are resampled with replacement and the fit repeated. Close ratings with overlapping intervals
+				<strong>Uncertainty.</strong> The bar next to each score in the table is a 95% bootstrap interval:
+				tasks are resampled with replacement and the fit repeated. Close ratings with overlapping intervals
 				aren't reliably ordered.
 			</li>
 		</ol>
@@ -52,8 +52,8 @@
 			ratings.
 		</p>
 		<p class="note">
-			The BT score is relative to the models and tasks being compared: narrowing the filters re-fits
-			it on the visible set (without the ± interval).
+			The BT score is fitted on the full benchmark (all models and tasks) and doesn't change when
+			you narrow the filters; it ranks the visible models by their full-benchmark rating.
 		</p>
 	</div>
 </details>

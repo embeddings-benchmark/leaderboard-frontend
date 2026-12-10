@@ -6,6 +6,8 @@
 	import { leaderboard } from '$lib/stores/leaderboard.svelte';
 	import { filters, applyFilters } from '$lib/stores/filters.svelte';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
+	import { score } from '$lib/stores/score.svelte';
+	import { availableScores, effectiveScore, scoreFn, scoreOf } from '$lib/score';
 	import { safeIdle, safeCancelIdle } from '$lib/idle';
 	import { primeBenchmarkCache } from '$lib/data/service';
 	import type { PageData } from './$types';
@@ -26,9 +28,10 @@
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
-	import { experimentLabel, apiUrl, isIconUrl, sortModalities } from '$lib/format';
+	import { experimentLabel, apiUrl, isIconUrl, slug, sortModalities } from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
+	import { primaryMetricLabel } from '$lib/ranking';
 	import { sanitizeFilename, type CsvCell } from '$lib/csv';
 	import { getParam, updateUrl } from '$lib/url-state';
 	import ModelSearchBar from '$lib/components/ModelSearchBar.svelte';
@@ -36,7 +39,6 @@
 	import SummaryTable from '$lib/components/SummaryTable.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import DownloadButton from '$lib/components/DownloadButton.svelte';
-	import BtScoreTab from '$lib/components/BtScoreTab.svelte';
 	import PerfSizeTab from '$lib/components/PerfSizeTab.svelte';
 	import PerfTimeTab from '$lib/components/PerfTimeTab.svelte';
 	import PerTaskTab from '$lib/components/PerTaskTab.svelte';
@@ -55,19 +57,11 @@
 	// on /benchmarks so a card and its detail page read as the same surface.
 	let accentModality = $derived(sortModalities(benchmark?.modalities)[0] ?? 'text');
 
-	type TabId =
-		| 'summary'
-		| 'bt_score'
-		| 'perf_size'
-		| 'perf_time'
-		| 'perf_task'
-		| 'perf_language'
-		| 'task_info';
+	type TabId = 'summary' | 'perf_size' | 'perf_time' | 'perf_task' | 'perf_language' | 'task_info';
 	// `perf_language` is filtered out below when the benchmark has no
 	// `language_view` — its column list is undefined without one.
 	const ALL_TABS: { id: TabId; label: string }[] = [
 		{ id: 'summary', label: 'Summary' },
-		{ id: 'bt_score', label: 'BT scores' },
 		{ id: 'perf_size', label: 'Performance per Model Size' },
 		{ id: 'perf_time', label: 'Performance over Time' },
 		{ id: 'perf_task', label: 'Performance per task' },
@@ -78,18 +72,11 @@
 		benchmark.languageView === 'all' ||
 			(Array.isArray(benchmark.languageView) && benchmark.languageView.length > 0)
 	);
-	let TABS = $derived(
-		ALL_TABS.filter(
-			(t) => (t.id !== 'perf_language' || hasLanguageView) && (t.id !== 'bt_score' || hasBtScore)
-		)
-	);
+	let TABS = $derived(ALL_TABS.filter((t) => t.id !== 'perf_language' || hasLanguageView));
 	// Fall back to Summary if the deep-linked tab is no longer available
 	// (e.g. ?tab=perf_language on a benchmark without language_view).
 	$effect(() => {
-		if (
-			(activeTab === 'perf_language' && !hasLanguageView) ||
-			(activeTab === 'bt_score' && !hasBtScore)
-		) {
+		if (activeTab === 'perf_language' && !hasLanguageView) {
 			activeTab = 'summary';
 		}
 	});
@@ -219,18 +206,28 @@
 	// previous benchmark's rows — the table flashes stale data for the duration
 	// of the fetch. The summary's own `benchmarkName` is the authoritative
 	// "which benchmark does this payload represent" identifier.
-	let filteredSummary = $derived(
+	let currentSummary = $derived(
 		leaderboard.summary && leaderboard.summary.benchmarkName === benchmarkName
-			? applyFilters(leaderboard.summary)
+			? leaderboard.summary
 			: null
 	);
-	// Optimistic while the summary is loading or filtered to nothing so a
-	// `?tab=bt_score` deep link survives; hidden only against an older API that
-	// sends no ratings.
-	let hasBtScore = $derived(
-		!filteredSummary ||
-			filteredSummary.rows.length === 0 ||
-			filteredSummary.rows.some((r) => typeof r.btScore === 'number')
+	// Scores this benchmark offers, and the picked one resolved against them
+	// (a `?score=` the benchmark lacks falls back without rewriting the URL).
+	let scoreOptions = $derived(currentSummary ? availableScores(currentSummary) : []);
+	let scoreKey = $derived(effectiveScore(score.key, scoreOptions));
+	let filteredSummary = $derived(currentSummary ? applyFilters(currentSummary, scoreKey) : null);
+	// Scope of the per-language scores; `undefined` when not narrowed.
+	let pickedTasks = $derived(
+		filteredSummary &&
+			leaderboard.summary &&
+			filteredSummary.tasks.length < leaderboard.summary.tasks.length
+			? filteredSummary.tasks
+			: undefined
+	);
+	let pickedLanguages = $derived(
+		filters.languages.size > 0 && filters.languages.size < filters.availableLanguages.length
+			? [...filters.languages].sort()
+			: undefined
 	);
 	// Count of fully-evaluated models: `meanTask` is `null` whenever a row is
 	// missing any task cell, so non-null means every task in the benchmark
@@ -244,9 +241,10 @@
 	function buildSummaryCsv() {
 		const s = filteredSummary!;
 		const aggs = new Set(s.aggregations ?? []);
-		const showTask = aggs.has('mean_task');
+		const showTask = aggs.has('mean_task') || aggs.has('mean_subset');
 		const showType = aggs.has('mean_task_type');
 		const showBtScore = s.rows.some((r) => typeof r.btScore === 'number');
+		const paretoScore = scoreFn(scoreKey);
 		const showPP = aggs.has('public_private');
 		const showTT = aggs.has('task_types');
 		const publicNames = new Set(s.tasksMeta.filter((t) => t.isPublic !== false).map((t) => t.name));
@@ -286,8 +284,9 @@
 			'Openness Score',
 			...OPENNESS_DIMENSIONS.map((d) => `Openness: ${d.label}`),
 			'Pareto Optimal',
+			'Borda Count',
 			...(showBtScore ? ['BT Score', 'BT Score Low', 'BT Score High'] : []),
-			...(showTask ? ['Mean (Task)'] : []),
+			...(showTask ? [primaryMetricLabel(s)] : []),
 			...(showType ? ['Mean (TaskType)'] : []),
 			...(showPP ? ['Mean (Public)', 'Mean (Private)'] : []),
 			...(showTT ? s.taskTypes : [])
@@ -318,9 +317,13 @@
 				row.maxTokens,
 				oScore,
 				...OPENNESS_DIMENSIONS.map((_, i) => (oScore === null ? null : bool(oDims[i].open))),
-				bool(paretoStatus(row, s.paretoModels)),
+				bool(paretoStatus(row, s.paretoModels, paretoScore)),
+				// Blank for partially evaluated models, as in the table.
+				scoreOf(row, 'borda'),
 				...(showBtScore
-					? [row.btScore ?? null, row.btScoreLow ?? null, row.btScoreHigh ?? null]
+					? scoreOf(row, 'btScore') == null
+						? [null, null, null]
+						: [row.btScore ?? null, row.btScoreLow ?? null, row.btScoreHigh ?? null]
 					: []),
 				...(showTask ? [pct(row.meanTask)] : []),
 				...(showType ? [pct(row.meanTaskType)] : []),
@@ -373,40 +376,27 @@
 		{:else}
 			<section class="hero panel hero-grid accent-rail" data-modality={accentModality}>
 				<div class="hero-left">
-					<div class="title-block">
-						{#if benchmark.icon}
-							{#if isIconUrl(benchmark.icon)}
-								<img
-									class="hero-icon icon-tile"
-									src={apiUrl(benchmark.icon)}
-									alt="{benchmark.displayName} icon"
-									width="32"
-									height="32"
-									fetchpriority="high"
-									crossorigin="anonymous"
-								/>
-							{:else}
-								<span class="hero-icon icon-tile icon-tile-text" aria-hidden="true"
-									>{benchmark.icon}</span
-								>
-							{/if}
-						{/if}
-						<div class="title-text">
-							<h1>{benchmark.displayName}</h1>
-							<div class="id-row">
-								<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
-								<CiteBlock kind="benchmark" citation={benchmark.citation} />
-							</div>
-						</div>
+					<!-- One line: name, exact id, Cite and any newer version. -->
+					<div class="title-row">
+						<h1>{benchmark.displayName}</h1>
+						<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
+						<CiteBlock kind="benchmark" citation={benchmark.citation} />
+						{#each data.newerVersions as nv (nv.name)}
+							<a class="newer-pill" href={resolve('/benchmark/[name]', { name: slug(nv.name) })}
+								>Newer version: {nv.label} →</a
+							>
+						{/each}
 					</div>
-					<p class="desc"><MarkdownText text={benchmark.description} /></p>
-					{#if benchmark.reference}
-						<!-- External paper URL -->
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a class="ref" href={benchmark.reference} target="_blank" rel="noreferrer">
-							Reference paper →
-						</a>
-					{/if}
+					<p class="desc">
+						<MarkdownText text={benchmark.description} />
+						{#if benchmark.reference}
+							<!-- External paper URL -->
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+							<a class="ref" href={benchmark.reference} target="_blank" rel="noreferrer"
+								>Reference paper →</a
+							>
+						{/if}
+					</p>
 				</div>
 				<div class="kpis">
 					<div class="kpi">
@@ -481,30 +471,26 @@
 								summary={filteredSummary}
 								active={activeTab === 'summary'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
+								{scoreOptions}
 							/>
-						</div>
-					{/if}
-					{#if visited.has('bt_score')}
-						<div class="tab-pane" class:active={activeTab === 'bt_score'}>
-							<BtScoreTab summary={filteredSummary} onExplain={() => (activeTab = 'task_info')} />
 						</div>
 					{/if}
 					{#if visited.has('perf_size')}
 						<div class="tab-pane" class:active={activeTab === 'perf_size'}>
-							<PerfSizeTab summary={filteredSummary} />
+							<PerfSizeTab summary={filteredSummary} {scoreKey} {scoreOptions} />
 						</div>
 					{/if}
 					{#if visited.has('perf_time')}
 						<div class="tab-pane" class:active={activeTab === 'perf_time'}>
-							<PerfTimeTab summary={filteredSummary} />
+							<PerfTimeTab summary={filteredSummary} {scoreKey} {scoreOptions} />
 						</div>
 					{/if}
 					{#if visited.has('perf_task')}
 						<!-- `data-prepaint`: keep the pane in the paint pipeline while
 						     hidden (clip-path: inset(100%) below). Browser caches the
 						     painted layer so first click after the idle pre-mount is
-						     nearly instant. Only applied to table panes — Plotly tabs
-						     need a real-size container on mount. -->
+						     nearly instant. Only applied to table panes. -->
 						<div class="tab-pane" class:active={activeTab === 'perf_task'} data-prepaint>
 							<PerTaskTab
 								summary={filteredSummary}
@@ -518,6 +504,8 @@
 							<PerLanguageTab
 								summary={filteredSummary}
 								languageView={benchmark.languageView}
+								tasks={pickedTasks}
+								languages={pickedLanguages}
 								active={activeTab === 'perf_language'}
 								benchmarkModalities={benchmark.modalities}
 								bind:this={perLanguageTab}
@@ -552,109 +540,105 @@
 	/* `.hero-grid` shell from detail-page.css; overrides hug KPIs to content. */
 	.hero {
 		--hero-cols: minmax(0, 1fr) auto;
-		--hero-padding-block: 22px;
+		--hero-padding-block: 18px;
 		--hero-padding-inline: 30px 26px;
 		--hero-margin-block-end: 16px;
 	}
 	.hero[data-modality] {
 		--card-accent: var(--modality-tint-fg);
 	}
-	.title-block {
+	/* Name, exact id, Cite and the newer-version link on one line. */
+	.title-row {
 		display: flex;
-		/* Top-align so the hero icon sits next to the h1's row, not
-		   vertically centred between the h1 and the id pill below it. */
-		align-items: flex-start;
 		flex-wrap: wrap;
-		gap: 10px;
+		align-items: center;
+		gap: 8px 10px;
 		margin-bottom: 8px;
-	}
-	/* Stack the display name and the id pill vertically so the pill
-	   sits *under* the name instead of being centred beside it. */
-	.title-text {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 4px;
-		min-width: 0;
-	}
-	.hero-icon {
-		--icon-size: 32px;
-		--icon-radius: 5px;
-		--icon-font-size: 22px;
 	}
 	.hero-left h1 {
 		font-size: 26px;
 		font-weight: 700;
 		letter-spacing: -0.01em;
 		line-height: 1.1;
-		margin: 0;
+		margin: 0 4px 0 0;
 		color: var(--ink-strong);
+	}
+	/* Superseded benchmark: points at the newer version(s). */
+	/* CopyableId pins itself to the top of flex rows; centre it like Cite. */
+	.title-row :global(.copyable-id) {
+		align-self: center;
+	}
+	.newer-pill {
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
+		height: 22px;
+		padding: 0 10px;
+		border-radius: 999px;
+		background: var(--primary-soft);
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--primary-strong);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+	.newer-pill:hover {
+		text-decoration: underline;
+	}
+	.newer-pill:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
 	}
 	.desc {
 		color: var(--text-muted);
-		margin: 0 0 12px;
+		margin: 0;
+		max-width: 110ch;
 	}
 	.ref {
+		margin-left: 4px;
 		font-size: 13px;
 		font-weight: 600;
+		white-space: nowrap;
 	}
-	/* Id pill + cite button share a row under the display name. */
-	.id-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-	}
+	/* The numbers side by side, label over value. */
 	.kpis {
 		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		align-self: start;
+		gap: 28px;
+		align-self: center;
 	}
 	.kpi {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		padding: 6px 12px;
-		min-width: 150px;
+		flex-direction: column;
+		gap: 2px;
+		padding: 0;
 	}
 	.kpi-label {
-		font-size: 11px;
-		letter-spacing: 0.04em;
+		font-size: 10.5px;
+		letter-spacing: 0.07em;
 		text-transform: uppercase;
 		color: var(--text-subtle);
 		font-weight: 600;
+		white-space: nowrap;
 	}
 	.kpi-value {
-		font-size: 15px;
+		font-size: 20px;
 		font-weight: 700;
-		color: var(--text);
+		color: var(--ink-strong);
 		font-variant-numeric: tabular-nums;
 	}
 	@media (max-width: 1000px) {
+		/* Single column: the numbers go under the text, left-aligned. */
 		.kpis {
-			flex-direction: row;
+			align-self: start;
 			flex-wrap: wrap;
-		}
-		.kpi {
-			min-width: 0;
-			flex: 1;
+			gap: 12px 28px;
 		}
 	}
 	@media (max-width: 640px) {
-		/* 4 KPIs on a 375 px row leaves ~80 px each, which makes the
-		   value (e.g. 380 models) burst out of the chip. A 2×2 grid
-		   gives each ~150 px and stacks the value under the label
-		   so big numbers always fit inside their tile. */
+		/* 4 numbers on a 375 px row don't fit: a 2×2 grid instead. */
 		.kpis {
 			display: grid;
 			grid-template-columns: 1fr 1fr;
-			gap: 6px;
-		}
-		.kpi {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 2px;
 		}
 		.kpi-value {
 			font-size: 18px;

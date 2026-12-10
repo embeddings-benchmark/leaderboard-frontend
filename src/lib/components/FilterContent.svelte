@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import ChevronDown from 'lucide-svelte/icons/chevron-down';
 	import {
 		filters,
 		MODEL_MODALITIES,
@@ -21,18 +22,18 @@
 	import { humanizeType } from '$lib/format';
 	import { OPENNESS_FILTERABLE } from '$lib/openness';
 
-	// Size slider works in log10(M-of-params). Bounds are derived per benchmark
-	// from filters.availableMin/MaxModelSizeM and clamp into the global
+	// Size sliders work in log10(M-of-params). Bounds are derived per benchmark
+	// from the observed parameter counts and clamp into the global
 	// [SIZE_LOG_MIN, SIZE_LOG_MAX] window so the math stays well-defined when
 	// no benchmark is loaded yet.
-	let sizeLogMin = $derived(
-		Math.max(SIZE_LOG_MIN, Math.log10(Math.max(filters.availableMinModelSizeM, 1)))
-	);
-	let sizeLogMax = $derived(
-		Math.min(SIZE_LOG_MAX, Math.log10(Math.max(filters.availableMaxModelSizeM, 1)))
-	);
-	function paramsToLog(m: number): number {
-		return Math.max(sizeLogMin, Math.min(sizeLogMax, Math.log10(Math.max(m, 1))));
+	function logWindow(minM: number, maxM: number): [number, number] {
+		return [
+			Math.max(SIZE_LOG_MIN, Math.log10(Math.max(minM, 1))),
+			Math.min(SIZE_LOG_MAX, Math.log10(Math.max(maxM, 1)))
+		];
+	}
+	function paramsToLog(m: number, [lo, hi]: [number, number]): number {
+		return Math.max(lo, Math.min(hi, Math.log10(Math.max(m, 1))));
 	}
 	function logToParams(v: number): number {
 		return Math.pow(10, v);
@@ -55,11 +56,10 @@
 		return formatParams(logToParams(v));
 	}
 	// Inverse of `formatParams` — accepts "500K", "5M", "1.2 B", "3T",
-	// or a bare number (treated as millions, matching the underlying
-	// `minModelSizeM` store unit). Returns log-space units so it slots
-	// directly into the slider's value space. Returns null for
-	// unparseable input so the slider snaps back to the previous value.
-	function parseLog(s: string): number | null {
+	// or a bare number (treated as millions, matching the store unit).
+	// Returns log-space units so it slots directly into the slider's value
+	// space, or null for unparseable input so the slider snaps back.
+	function parseLog(s: string, win: [number, number]): number | null {
 		const m = s.trim().match(/^([0-9]*\.?[0-9]+)\s*([KMBT]?)$/i);
 		if (!m) return null;
 		const n = parseFloat(m[1]);
@@ -67,17 +67,14 @@
 		const unit = m[2].toUpperCase();
 		const inMillions =
 			unit === 'K' ? n / 1000 : unit === 'B' ? n * 1000 : unit === 'T' ? n * 1_000_000 : n; // bare or 'M' → already in millions
-		return paramsToLog(inMillions);
+		return paramsToLog(inMillions, win);
 	}
 
-	// Distribute ~4 tick marks across the benchmark's log-size window. Both
-	// endpoints are pinned so the rightmost tick aligns with the slider's
-	// edge — otherwise spans that don't divide evenly into ``stepDecades``
-	// leave a visible gap (e.g. 2.3 → 3.8 with step 0.5 stops at 6.3B even
-	// though the slider's right edge is 10B).
-	let sizeTicks = $derived.by(() => {
-		const lo = sizeLogMin;
-		const hi = sizeLogMax;
+	// Distribute ~4 tick marks across a log-size window. Both endpoints are
+	// pinned so the rightmost tick aligns with the slider's edge — otherwise
+	// spans that don't divide evenly into ``stepDecades`` leave a visible gap
+	// (e.g. 2.3 → 3.8 with step 0.5 stops at 6.3B though the edge is 10B).
+	function logTicks([lo, hi]: [number, number]): number[] {
 		if (hi <= lo) return [lo];
 		const span = hi - lo;
 		const stepDecades = span >= 3 ? 1 : span >= 1.5 ? 0.5 : span / 3;
@@ -92,7 +89,12 @@
 		}
 		ticks.push(hi);
 		return ticks.map((t) => Math.round(t * 100) / 100);
-	});
+	}
+
+	let totalWin = $derived(
+		logWindow(filters.availableMinModelSizeM, filters.availableMaxModelSizeM)
+	);
+	let activeWin = $derived(logWindow(filters.availableMinActiveM, filters.availableMaxActiveM));
 
 	interface Props {
 		defaultModelOpen?: boolean;
@@ -126,7 +128,7 @@
 	}
 	let {
 		defaultModelOpen = true,
-		defaultScopeOpen = false,
+		defaultScopeOpen = true,
 		hideScope = false,
 		flatModel = false,
 		hideZeroShot = false,
@@ -150,6 +152,29 @@
 
 	let modelOpen = $state(untrack(() => defaultModelOpen));
 	let scopeOpen = $state(untrack(() => defaultScopeOpen));
+
+	// Each block shows its most used filters; the rest sit behind "More
+	// filters". Until the user toggles it, the extra filters show whenever
+	// one of them is in use (e.g. from a shared link), so no active filter
+	// is ever hidden.
+	let moreModelPicked = $state<boolean | null>(null);
+	let moreScopePicked = $state<boolean | null>(null);
+	let moreModelInUse = $derived(
+		filters.zeroShot !== 'allow_all' ||
+			filters.activeSizeActive ||
+			filters.instructions !== 'both' ||
+			filters.modelModalities.size !== MODEL_MODALITIES.length
+	);
+	let moreScopeInUse = $derived(
+		filters.languages.size !== filters.availableLanguages.length ||
+			filters.domains.size !== filters.availableDomains.length ||
+			filters.tasks.size !== filters.availableTasks.length
+	);
+	// /models' panel holds only model filters: nothing to fold there.
+	let moreModel = $derived(flatModel || (moreModelPicked ?? moreModelInUse));
+	let moreScope = $derived(moreScopePicked ?? moreScopeInUse);
+	let moreModelCount = $derived(hideZeroShot ? 3 : 4);
+	const moreScopeCount = 3;
 	let langQuery = $state('');
 	let taskQuery = $state('');
 
@@ -230,10 +255,14 @@
 			list.push({
 				key: 'size',
 				label: `Size ${formatParams(filters.minModelSizeM)}–${formatParams(filters.maxModelSizeM)} (excl. unsized)`,
-				clear: () => {
-					filters.minModelSizeM = filters.availableMinModelSizeM;
-					filters.maxModelSizeM = filters.availableMaxModelSizeM;
-				}
+				clear: () => filters.clearSize('total')
+			});
+		}
+		if (filters.activeSizeActive) {
+			list.push({
+				key: 'active-size',
+				label: `Active ${formatParams(filters.minActiveM)}–${formatParams(filters.maxActiveM)} (excl. unsized)`,
+				clear: () => filters.clearSize('active')
 			});
 		}
 		return list;
@@ -342,6 +371,14 @@
 <div class="filter-content">
 	<ActiveFilterStrip {chips} onResetAll={resetAll} />
 
+	{#snippet moreToggle(open: boolean, count: number, inUse: boolean, toggle: () => void)}
+		<button type="button" class="more-toggle" aria-expanded={open} onclick={toggle}>
+			<ChevronDown size={14} aria-hidden="true" class={open ? 'flip' : ''} />
+			{open ? 'Fewer filters' : `${count} more filters`}
+			{#if inUse && !open}<span class="in-use">in use</span>{/if}
+		</button>
+	{/snippet}
+
 	{#snippet modelGroups()}
 		<!-- AND semantics, unlike every other facet here: each check *adds* a
 		     requirement, so all-selected is the strictest filter rather than
@@ -364,62 +401,19 @@
 			pillLabel={(id) => OPENNESS_LABEL.get(id) ?? id}
 		/>
 
-		{#if !hideZeroShot}
-			<div class="group">
-				<div class="group-label">
-					Zero-shot
-					<button
-						type="button"
-						class="tip-anchor"
-						aria-label="Zero-shot info"
-						data-tip-title="Zero-shot"
-						data-tip="Zero-shot indicates the portion of the benchmark a model has not been trained on. 'Only zero-shot' keeps fully out-of-distribution models; 'Hide unknown zero-shot' drops models whose training overlap is unknown."
-						onpointerenter={showTip}
-						onpointerleave={hideTip}
-						onfocusin={showTip}
-						onfocusout={hideTip}
-						onclick={(e) => e.stopPropagation()}
-					>
-						<InfoDot ariaLabel="Zero-shot info" />
-					</button>
-				</div>
-				<Segmented
-					ariaLabel="Zero-shot"
-					options={ZERO_SHOT_OPTS}
-					value={filters.zeroShot}
-					onChange={(v) => (filters.zeroShot = v)}
-				/>
-			</div>
-		{/if}
-
 		<div class="group">
-			<div class="group-label">
-				Model size
-				<span class="muted-inline">
-					{formatParams(filters.minModelSizeM)} – {formatParams(filters.maxModelSizeM)}
-				</span>
-			</div>
+			<div class="group-label">Model size</div>
 			<RangeSlider
-				min={sizeLogMin}
-				max={sizeLogMax}
+				min={totalWin[0]}
+				max={totalWin[1]}
 				step={0.05}
-				valueMin={paramsToLog(filters.minModelSizeM)}
-				valueMax={paramsToLog(filters.maxModelSizeM)}
+				valueMin={paramsToLog(filters.minModelSizeM, totalWin)}
+				valueMax={paramsToLog(filters.maxModelSizeM, totalWin)}
 				onMinChange={(v) => (filters.minModelSizeM = logToParams(v))}
 				onMaxChange={(v) => (filters.maxModelSizeM = logToParams(v))}
 				format={formatLog}
-				parse={parseLog}
-				ticks={sizeTicks}
-			/>
-		</div>
-
-		<div class="group">
-			<div class="group-label">Instructions</div>
-			<Segmented
-				ariaLabel="Instructions"
-				options={INSTRUCTION_OPTS}
-				value={filters.instructions}
-				onChange={(v) => (filters.instructions = v)}
+				parse={(t) => parseLog(t, totalWin)}
+				ticks={logTicks(totalWin)}
 			/>
 		</div>
 
@@ -453,23 +447,104 @@
 			pillAttrs={(t) => ({ 'data-type': t })}
 		/>
 
-		<FilterFacet
-			label="Modality"
-			items={MODEL_MODALITIES}
-			picked={filters.modelModalities}
-			onToggle={(m) => filters.toggleInSet('modelModalities', m)}
-			onToggleAll={() =>
-				filters.setAll(
-					'modelModalities',
-					MODEL_MODALITIES,
-					filters.modelModalities.size !== MODEL_MODALITIES.length
-				)}
-			allSelected={filters.modelModalities.size === MODEL_MODALITIES.length}
-			pillClass="modality-fill"
-			pillAttrs={(m) => ({ 'data-modality': m })}
-		>
-			{#snippet pillIcon(m)}<ModalityIcon modality={m} size={12} />{/snippet}
-		</FilterFacet>
+		{#if !flatModel}
+			{@render moreToggle(
+				moreModel,
+				moreModelCount,
+				moreModelInUse,
+				() => (moreModelPicked = !moreModel)
+			)}
+		{/if}
+
+		{#if moreModel}
+			{#if !hideZeroShot}
+				<div class="group">
+					<div class="group-label">
+						Zero-shot
+						<button
+							type="button"
+							class="tip-anchor"
+							aria-label="Zero-shot info"
+							data-tip-title="Zero-shot"
+							data-tip="Zero-shot indicates the portion of the benchmark a model has not been trained on. 'Only zero-shot' keeps fully out-of-distribution models; 'Hide unknown zero-shot' drops models whose training overlap is unknown."
+							onpointerenter={showTip}
+							onpointerleave={hideTip}
+							onfocusin={showTip}
+							onfocusout={hideTip}
+							onclick={(e) => e.stopPropagation()}
+						>
+							<InfoDot ariaLabel="Zero-shot info" />
+						</button>
+					</div>
+					<Segmented
+						ariaLabel="Zero-shot"
+						options={ZERO_SHOT_OPTS}
+						value={filters.zeroShot}
+						onChange={(v) => (filters.zeroShot = v)}
+					/>
+				</div>
+			{/if}
+
+			<div class="group">
+				<div class="group-label">
+					Active parameters
+					<button
+						type="button"
+						class="tip-anchor"
+						aria-label="Active parameters info"
+						data-tip-title="Active parameters"
+						data-tip="Parameters used per input: excludes the embedding table and, for mixture-of-experts models, the experts not routed to. Models without a published count are hidden while this filter is on."
+						onpointerenter={showTip}
+						onpointerleave={hideTip}
+						onfocusin={showTip}
+						onfocusout={hideTip}
+						onclick={(e) => e.stopPropagation()}
+					>
+						<InfoDot ariaLabel="Active parameters info" />
+					</button>
+				</div>
+				<RangeSlider
+					min={activeWin[0]}
+					max={activeWin[1]}
+					step={0.05}
+					valueMin={paramsToLog(filters.minActiveM, activeWin)}
+					valueMax={paramsToLog(filters.maxActiveM, activeWin)}
+					onMinChange={(v) => (filters.minActiveM = logToParams(v))}
+					onMaxChange={(v) => (filters.maxActiveM = logToParams(v))}
+					format={formatLog}
+					parse={(t) => parseLog(t, activeWin)}
+					ticks={logTicks(activeWin)}
+				/>
+			</div>
+
+			<div class="group">
+				<div class="group-label">Instructions</div>
+				<Segmented
+					ariaLabel="Instructions"
+					options={INSTRUCTION_OPTS}
+					value={filters.instructions}
+					onChange={(v) => (filters.instructions = v)}
+				/>
+			</div>
+
+			<FilterFacet
+				label="Modality"
+				items={MODEL_MODALITIES}
+				picked={filters.modelModalities}
+				onToggle={(m) => filters.toggleInSet('modelModalities', m)}
+				onToggleAll={() =>
+					filters.setAll(
+						'modelModalities',
+						MODEL_MODALITIES,
+						filters.modelModalities.size !== MODEL_MODALITIES.length
+					)}
+				allSelected={filters.modelModalities.size === MODEL_MODALITIES.length}
+				pillClass="modality-fill"
+				pillAttrs={(m) => ({ 'data-modality': m })}
+			>
+				{#snippet pillIcon(m)}<ModalityIcon modality={m} size={12} />{/snippet}
+			</FilterFacet>
+		{/if}
 
 		{#if languageOptions && languageOptions.length > 0 && languagesPicked}
 			<!-- Language facet, only rendered when the host page wires up
@@ -529,7 +604,7 @@
 				onclick={() => (scopeOpen = !scopeOpen)}
 				aria-expanded={scopeOpen}
 			>
-				<span class="block-title">Benchmark scope</span>
+				<span class="block-title">Benchmark filters</span>
 				{#if activeScopeCount > 0}
 					<span class="count-pill">{activeScopeCount}</span>
 				{/if}
@@ -555,22 +630,6 @@
 						pillLabel={humanizeType}
 					/>
 
-					<FilterFacet
-						label="Domain"
-						items={filters.availableDomains}
-						picked={filters.domains}
-						onToggle={(d) => filters.toggleInSet('domains', d)}
-						onToggleAll={() =>
-							filters.setAll(
-								'domains',
-								filters.availableDomains,
-								filters.domains.size !== filters.availableDomains.length
-							)}
-						allSelected={filters.domains.size === filters.availableDomains.length}
-						count={`${filters.domains.size}/${filters.availableDomains.length}`}
-						pillClass="type-fill"
-					/>
-
 					{#if filters.availableModalities.length > 0}
 						<FilterFacet
 							label="Modality"
@@ -592,47 +651,72 @@
 						</FilterFacet>
 					{/if}
 
-					<FilterFacet
-						label="Languages"
-						items={filteredLanguages}
-						picked={filters.languages}
-						onToggle={(l) => filters.toggleInSet('languages', l)}
-						onToggleAll={() =>
-							filters.setAll(
-								'languages',
-								filters.availableLanguages,
-								filters.languages.size !== filters.availableLanguages.length
-							)}
-						allSelected={filters.languages.size === filters.availableLanguages.length}
-						count={`${filters.languages.size}/${filters.availableLanguages.length}`}
-						pillClass="type-fill"
-						searchPlaceholder="Search languages…"
-						bind:searchValue={langQuery}
-						scrollable
-						emptyMessage="No matches."
-					/>
+					{@render moreToggle(
+						moreScope,
+						moreScopeCount,
+						moreScopeInUse,
+						() => (moreScopePicked = !moreScope)
+					)}
 
-					<FilterFacet
-						label="Tasks"
-						items={filteredTasks}
-						picked={filters.tasks}
-						onToggle={(t) => filters.toggleInSet('tasks', t)}
-						onToggleAll={() =>
-							filters.setAll(
-								'tasks',
-								filters.availableTasks.map((t) => t.name),
-								filters.tasks.size !== filters.availableTasks.length
-							)}
-						allSelected={filters.tasks.size === filters.availableTasks.length}
-						count={`${filters.tasks.size}/${filters.availableTasks.length}`}
-						pillClass="type-fill"
-						pillTextClass="pill-label"
-						pillTitle={(name) => name}
-						searchPlaceholder="Search tasks…"
-						bind:searchValue={taskQuery}
-						scrollable
-						emptyMessage="No matches."
-					/>
+					{#if moreScope}
+						<FilterFacet
+							label="Languages"
+							items={filteredLanguages}
+							picked={filters.languages}
+							onToggle={(l) => filters.toggleInSet('languages', l)}
+							onToggleAll={() =>
+								filters.setAll(
+									'languages',
+									filters.availableLanguages,
+									filters.languages.size !== filters.availableLanguages.length
+								)}
+							allSelected={filters.languages.size === filters.availableLanguages.length}
+							count={`${filters.languages.size}/${filters.availableLanguages.length}`}
+							pillClass="type-fill"
+							searchPlaceholder="Search languages…"
+							bind:searchValue={langQuery}
+							scrollable
+							emptyMessage="No matches."
+						/>
+
+						<FilterFacet
+							label="Domain"
+							items={filters.availableDomains}
+							picked={filters.domains}
+							onToggle={(d) => filters.toggleInSet('domains', d)}
+							onToggleAll={() =>
+								filters.setAll(
+									'domains',
+									filters.availableDomains,
+									filters.domains.size !== filters.availableDomains.length
+								)}
+							allSelected={filters.domains.size === filters.availableDomains.length}
+							count={`${filters.domains.size}/${filters.availableDomains.length}`}
+							pillClass="type-fill"
+						/>
+
+						<FilterFacet
+							label="Tasks"
+							items={filteredTasks}
+							picked={filters.tasks}
+							onToggle={(t) => filters.toggleInSet('tasks', t)}
+							onToggleAll={() =>
+								filters.setAll(
+									'tasks',
+									filters.availableTasks.map((t) => t.name),
+									filters.tasks.size !== filters.availableTasks.length
+								)}
+							allSelected={filters.tasks.size === filters.availableTasks.length}
+							count={`${filters.tasks.size}/${filters.availableTasks.length}`}
+							pillClass="type-fill"
+							pillTextClass="pill-label"
+							pillTitle={(name) => name}
+							searchPlaceholder="Search tasks…"
+							bind:searchValue={taskQuery}
+							scrollable
+							emptyMessage="No matches."
+						/>
+					{/if}
 				</div>
 			{/if}
 		</section>
@@ -765,10 +849,37 @@
 		outline-offset: 2px;
 		border-radius: 999px;
 	}
-	.muted-inline {
+	/* Disclosure for each block's less used filters. */
+	.more-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		align-self: flex-start;
+		padding: 4px 0;
+		background: none;
+		border: none;
+		font: inherit;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: var(--primary-strong);
+		cursor: pointer;
+	}
+	.more-toggle:hover {
+		text-decoration: underline;
+	}
+	.more-toggle:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+		border-radius: 4px;
+	}
+	.more-toggle :global(.flip) {
+		transform: rotate(180deg);
+	}
+	.in-use {
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--primary-soft);
 		font-size: 11px;
-		font-weight: 500;
-		color: var(--text-subtle);
-		font-variant-numeric: tabular-nums;
+		font-weight: 600;
 	}
 </style>

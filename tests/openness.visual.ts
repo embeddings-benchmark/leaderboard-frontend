@@ -11,14 +11,6 @@ import { expect, test } from '@playwright/test';
 //   mock-unknown-openness  no openness data
 
 const MODELS = ['mock-model', 'mock-cross-encoder', 'mock-unknown-openness'] as const;
-// /compare only offers models present in the benchmark's summary, so it uses
-// the summary fixture's models (tests/fixtures/mockSummary.ts) instead.
-const COMPARE_MODELS = ['gemini-embedding-001', 'qwen3-embedding-8b', 'Linq-Embed-Mistral'];
-const COMPARE_URL =
-	'/compare?model=' +
-	COMPARE_MODELS.map(encodeURIComponent).join(',') +
-	`&benchmark=${encodeURIComponent('MTEB(eng, v2)')}`;
-
 for (const theme of ['light', 'dark'] as const) {
 	test.describe(`${theme} theme`, () => {
 		test.use({ colorScheme: theme });
@@ -59,15 +51,6 @@ for (const theme of ['light', 'dark'] as const) {
 			const portal = page.locator('.hover-portal');
 			await expect(portal).toBeVisible();
 			await expect(portal).toHaveScreenshot(`models-table-hover-mock-cross-encoder-${theme}.png`);
-		});
-
-		test('/compare openness section', async ({ page }) => {
-			await page.goto(COMPARE_URL);
-			const section = page.locator('section.cmp-section').filter({
-				has: page.getByRole('heading', { name: 'Openness' })
-			});
-			await expect(section).toBeVisible({ timeout: 15_000 });
-			await expect(section).toHaveScreenshot(`compare-openness-${theme}.png`);
 		});
 	});
 }

@@ -10,7 +10,7 @@ const ALIAS = 'MTEB(eng)';
 const ALIAS_SLUG = encodeURIComponent(ALIAS);
 // MTEB(eng, v2) has no language_view, so its perf_language tab is
 // hidden — use the multilingual mock for that deep-link test.
-const MULTI_SLUG = 'MTEB-Multilingual-v2';
+const MULTI_SLUG = 'MTEB-Multilingual-v2.1';
 
 test('benchmark detail page loads the hero and the summary tab by default', async ({ page }) => {
 	await page.goto(`/benchmark/${SLUG}/`);
@@ -83,4 +83,15 @@ test('benchmark alias route fetches summary with the canonical benchmark name', 
 		'content',
 		new RegExp(`/benchmark/${SLUG}$`)
 	);
+});
+
+test('a superseded benchmark points at its newer version', async ({ page }) => {
+	await page.goto('/benchmark/VisualBench-v1/');
+	const newer = page.getByRole('link', { name: /^Newer version: VisualBench\(v2\)/ });
+	await expect(newer).toBeVisible();
+	await newer.click();
+	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v2\/?$/);
+	await expect(page.getByRole('heading', { name: 'VisualBench(v2)' }).first()).toBeVisible();
+	// The current version carries no banner.
+	await expect(page.getByRole('link', { name: /^Newer version:/ })).toHaveCount(0);
 });

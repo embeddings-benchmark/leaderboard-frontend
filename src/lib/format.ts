@@ -121,6 +121,35 @@ function slugSegment(segment: string): string {
 }
 
 /**
+ * Version tag from a benchmark's exact name — `MTEB(eng, v2)` → `v2`,
+ * `ChemTEB(v1.1)` → `v1.1` — shown next to the display name, which several
+ * versions share ("English" is both `MTEB(eng, v1)` and `MTEB(eng, v2)`).
+ * `null` when the name has no version or the display name already carries it
+ * (`ViDoRe(v3)` → "ViDoRe V3"). A "lite" variant reads `lite v1`.
+ */
+export function benchmarkVersion(name: string, displayName = ''): string | null {
+	const inner = /\(([^)]*)\)/.exec(name)?.[1];
+	if (!inner) return null;
+	const version = inner
+		.split(',')
+		.map((p) => p.trim())
+		.find((p) => /^v\d+(\.\d+)*$/i.test(p));
+	if (!version) return null;
+	const shown = new RegExp(`(^|[^\\w.])${version.replace(/\./g, '\\.')}(?![\\w.])`, 'i');
+	if (shown.test(displayName)) return null;
+	// `JMTEB-lite(v1)` and `MTEB(jpn, v1)` are both "Japanese": keep the
+	// lite marker unless the display name already says it ("African Lite").
+	const lite = /lite/i.test(name) && !/lite/i.test(displayName);
+	return lite ? `lite ${version.toLowerCase()}` : version.toLowerCase();
+}
+
+/** Display name plus version tag: "English v2". Never the exact name. */
+export function benchmarkLabel(name: string, displayName: string): string {
+	const v = benchmarkVersion(name, displayName);
+	return v ? `${displayName} ${v}` : displayName;
+}
+
+/**
  * Readable route segment for a benchmark / task name:
  * ``MTEB(eng, v2)`` → ``MTEB-eng-v2``. Names that are already URL-safe map to
  * themselves. Lossy, so detail loaders map it back to the real name via the
@@ -234,6 +263,29 @@ export function rowId(row: {
 		.map((k) => `${k}_${serializeExperimentValue(exp[k])}`)
 		.join('__');
 	return `${row.model.name}::${serialized}`;
+}
+
+/**
+ * One row per `rowId`. Some summaries (MTEB(Multilingual, v2), MTEB(Europe,
+ * v1)) ship a stray second row for a model (e.g. `codefuse-ai/F2LLM-v2-80M`:
+ * one task, no means). A duplicate key throws inside every keyed row
+ * `{#each}` and aborts the whole render, so keep the better-covered copy (more
+ * task scores; the first on a tie) in its original position.
+ */
+export function dedupeRows<R extends Parameters<typeof rowId>[0] & { scoresByTask: object }>(
+	rows: R[]
+): R[] {
+	const best = new Map<string, R>();
+	for (const r of rows) {
+		const id = rowId(r);
+		const prev = best.get(id);
+		if (!prev || Object.keys(r.scoresByTask).length > Object.keys(prev.scoresByTask).length) {
+			best.set(id, r);
+		}
+	}
+	if (best.size === rows.length) return rows;
+	const keep = new Set(best.values());
+	return rows.filter((r) => keep.has(r));
 }
 
 /**

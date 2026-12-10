@@ -15,6 +15,7 @@
 	import ViewModeToggle, { type ViewMode } from '$lib/components/ViewModeToggle.svelte';
 	import type { SortState } from '$lib/stores/sort.svelte';
 	import { ariaSort, COLLATOR, sortIcon } from '$lib/format';
+	import { fmtMetric } from '$lib/metric';
 	import { createFacetFilter, createFacetGroup } from '$lib/stores/facet-filter.svelte';
 	import { getParam, updateUrl } from '$lib/url-state';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
@@ -240,7 +241,7 @@
 			} else if (sort === 'models') {
 				cmp = a.numModels - b.numModels;
 			} else if (sort === 'metric') {
-				cmp = COLLATOR.compare(a.mainScore, b.mainScore);
+				cmp = COLLATOR.compare(fmtMetric(a.mainScore), fmtMetric(b.mainScore));
 			} else {
 				cmp = 0;
 			}
@@ -299,12 +300,9 @@
 	<main id="main-content" tabindex="-1" class="layout-main">
 		<header class="hero index-hero">
 			<h1>Tasks</h1>
-			<p class="lead">
-				Every task across every benchmark, deduped by name. Click a card to see how each model
-				performs on that task.
-			</p>
 			<p class="contribute-note">
-				To add your task, follow our
+				Click a card to see more about the task and how each model performs on it. To add your task,
+				follow our
 				<a
 					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_dataset/"
 					target="_blank"
@@ -378,7 +376,7 @@
 							{ label: 'Benchmarks', value: t.benchmarks.length },
 							{ label: 'Languages', value: t.languages.length },
 							{ label: 'Models', value: t.numModels },
-							{ label: 'Main metric', value: t.mainScore || '—', variant: 'metric' }
+							{ label: 'Main metric', value: fmtMetric(t.mainScore) || '—', variant: 'metric' }
 						]}
 					/>
 				{/each}

@@ -1,6 +1,6 @@
 import { building } from '$app/environment';
 import { resolve } from '$app/paths';
-import { buildSlugIndex, modelPath, slug, type SlugIndex } from '$lib/format';
+import { buildSlugIndex, dedupeRows, modelPath, slug, type SlugIndex } from '$lib/format';
 import { PUBLIC_API_URL } from '$env/static/public';
 import type {
 	Benchmark,
@@ -119,6 +119,7 @@ function enrichSummary(s: BenchmarkSummary): BenchmarkSummary {
 	// keyed `{#each}` blocks downstream.
 	s.taskTypes = [...new Set(s.taskTypes)].sort((a, b) => a.localeCompare(b));
 	s.tasks = [...new Set(s.tasks)].sort((a, b) => a.localeCompare(b));
+	s.rows = dedupeRows(s.rows);
 	_enrichedSummaries.add(s);
 	return s;
 }
@@ -191,11 +192,17 @@ export async function loadSummary(
 /** Per-(model, language) mean main_score; empty rows when no per-language data exists. */
 export async function loadPerLanguage(
 	benchmarkName: string,
+	scope: { tasks?: readonly string[]; languages?: readonly string[] } = {},
 	fetchFn?: FetchFn
 ): Promise<BenchmarkPerLanguage> {
 	if (!API) throw noApiError('loadPerLanguage');
+	// Sorted so the cache key doesn't depend on pick order.
+	const params = (['tasks', 'languages'] as const)
+		.filter((key) => scope[key]?.length)
+		.map((key) => `${key}=${[...scope[key]!].sort().map(encodeURIComponent).join(',')}`);
+	const qs = params.length ? `?${params.join('&')}` : '';
 	return cachedHttp<BenchmarkPerLanguage>(
-		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language`,
+		`/benchmarks/${encodeURIComponent(benchmarkName)}/per-language${qs}`,
 		fetchFn
 	);
 }

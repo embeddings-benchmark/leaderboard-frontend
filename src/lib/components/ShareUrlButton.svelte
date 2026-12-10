@@ -83,8 +83,9 @@
 			justify-content: center;
 		}
 	}
-	/* Slide clear of the open FilterSidebar (set in sidebar.css). */
-	:global(body:has(.sidebar:not(.collapsed))) .share-btn {
+	/* Slide clear of the FilterSidebar, open or folded to its rail (width
+	   set in sidebar.css). */
+	:global(body:has(.sidebar)) .share-btn {
 		right: calc(var(--sidebar-active-width) + 14px);
 	}
 	/* Drawer covers ~entire viewport on the smallest screens — pushing

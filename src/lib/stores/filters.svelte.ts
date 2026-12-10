@@ -4,8 +4,17 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { BenchmarkSummary, CustomGrouping, ModelType, SummaryRow, TaskMeta } from '$lib/types';
 import { modelSearchKey, rowId } from '$lib/format';
 import { opennessMeets, OPENNESS_FILTERABLE } from '$lib/openness';
-import { computeBtScore } from '$lib/bt-score';
 import { paretoFrontier, paretoRanges } from '$lib/pareto';
+import {
+	bordaCount,
+	lenientMean,
+	rankedTasks,
+	rankRows,
+	renumber,
+	strictMean,
+	zeroShotPct
+} from '$lib/ranking';
+import { rankByScore, scoreFn, type ScoreKey } from '$lib/score';
 import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
@@ -40,6 +49,10 @@ interface FiltersState {
 	maxModelSizeM: number;
 	// Inactive until the user moves the slider; once on, also drops unsized models.
 	sizeActive: boolean;
+	// Same, over active parameters (excludes embedding / inactive expert weights).
+	minActiveM: number;
+	maxActiveM: number;
+	activeSizeActive: boolean;
 	zeroShot: ZeroShotMode;
 	instructions: InstructionMode;
 	sentenceTransformersOnly: boolean;
@@ -49,6 +62,29 @@ interface FiltersState {
 	// Slider bounds; fall back to global defaults when no benchmark is loaded.
 	availableMinModelSizeM: number;
 	availableMaxModelSizeM: number;
+	availableMinActiveM: number;
+	availableMaxActiveM: number;
+}
+
+/** Whether a parameter count (billions) falls in [minM, maxM] millions; unsized never does. */
+export function inParamRange(paramsB: number | null | undefined, minM: number, maxM: number) {
+	if (paramsB == null || paramsB <= 0) return false;
+	const m = paramsB * 1000;
+	return m >= minM && m <= maxM;
+}
+
+/** Slider bounds: the observed min/max (millions) of a parameter count, or the global window. */
+function paramBounds(values: (number | null | undefined)[]): [number, number] {
+	let lowM = Number.POSITIVE_INFINITY;
+	let highM = 0;
+	for (const b of values) {
+		if (!b) continue;
+		const m = b * 1000;
+		if (m < lowM) lowM = m;
+		if (m > highM) highM = m;
+	}
+	if (highM <= 0) return [SIZE_MIN_M, SIZE_MAX_M];
+	return [Math.max(SIZE_MIN_M, lowM), Math.min(SIZE_MAX_M, highM)];
 }
 
 function defaultState(): FiltersState {
@@ -57,12 +93,17 @@ function defaultState(): FiltersState {
 		minModelSizeM: SIZE_MIN_M,
 		maxModelSizeM: SIZE_MAX_M,
 		sizeActive: false,
+		minActiveM: SIZE_MIN_M,
+		maxActiveM: SIZE_MAX_M,
+		activeSizeActive: false,
 		zeroShot: 'allow_all',
 		instructions: 'both',
 		sentenceTransformersOnly: false,
 		excludeExperiments: false,
 		availableMinModelSizeM: SIZE_MIN_M,
-		availableMaxModelSizeM: SIZE_MAX_M
+		availableMaxModelSizeM: SIZE_MAX_M,
+		availableMinActiveM: SIZE_MIN_M,
+		availableMaxActiveM: SIZE_MAX_M
 	};
 }
 
@@ -190,18 +231,8 @@ function createFilters() {
 			// Bracket slider bounds to the actual observed min/max — no "nice" rounding
 			// outwards, otherwise a benchmark whose largest model is 7B shows a slider
 			// edge at 10B and users think there are unloaded rows past the visible top.
-			let lowM = Number.POSITIVE_INFINITY;
-			let highM = 0;
-			for (const row of summary.rows) {
-				const b = row.model.totalParamsB;
-				if (!b) continue;
-				const m = b * 1000;
-				if (m < lowM) lowM = m;
-				if (m > highM) highM = m;
-			}
-			const hasSizes = highM > 0 && lowM !== Number.POSITIVE_INFINITY;
-			const boundLow = hasSizes ? Math.max(SIZE_MIN_M, lowM) : SIZE_MIN_M;
-			const boundHigh = hasSizes ? Math.min(SIZE_MAX_M, highM) : SIZE_MAX_M;
+			const [boundLow, boundHigh] = paramBounds(summary.rows.map((r) => r.model.totalParamsB));
+			const [activeLow, activeHigh] = paramBounds(summary.rows.map((r) => r.model.activeParamsB));
 
 			availableTaskTypes = summary.taskTypes;
 			availableTasks = summary.tasksMeta;
@@ -214,6 +245,8 @@ function createFilters() {
 			}
 			state.availableMinModelSizeM = boundLow;
 			state.availableMaxModelSizeM = boundHigh;
+			state.availableMinActiveM = activeLow;
+			state.availableMaxActiveM = activeHigh;
 			// Same-benchmark refetch: keep picks, just trim ones no longer in the
 			// shrunk universe (otherwise sidebar shows e.g. "9/8").
 			if (!isNewBenchmark) {
@@ -226,6 +259,9 @@ function createFilters() {
 			state.minModelSizeM = boundLow;
 			state.maxModelSizeM = boundHigh;
 			state.sizeActive = false;
+			state.minActiveM = activeLow;
+			state.maxActiveM = activeHigh;
+			state.activeSizeActive = false;
 
 			// Layer URL params on top so deep links restore the exact view.
 			hydrateFromUrl();
@@ -245,6 +281,15 @@ function createFilters() {
 			if (Number.isFinite(minN)) state.minModelSizeM = minN;
 			if (Number.isFinite(maxN)) state.maxModelSizeM = maxN;
 			state.sizeActive = true;
+		}
+		const minA = p.get('minActive');
+		const maxA = p.get('maxActive');
+		if (minA !== null || maxA !== null) {
+			const minN = Number(minA);
+			const maxN = Number(maxA);
+			if (minA !== null && Number.isFinite(minN)) state.minActiveM = minN;
+			if (maxA !== null && Number.isFinite(maxN)) state.maxActiveM = maxN;
+			state.activeSizeActive = true;
 		}
 		const inst = p.get('inst');
 		if (inst === 'only_instruction' || inst === 'only_non_instruction' || inst === 'both') {
@@ -283,6 +328,8 @@ function createFilters() {
 				q: state.nameQuery || null,
 				minSize: state.sizeActive ? String(state.minModelSizeM) : null,
 				maxSize: state.sizeActive ? String(state.maxModelSizeM) : null,
+				minActive: state.activeSizeActive ? String(state.minActiveM) : null,
+				maxActive: state.activeSizeActive ? String(state.maxActiveM) : null,
 				inst: state.instructions !== 'both' ? state.instructions : null,
 				zs: state.zeroShot !== 'allow_all' ? state.zeroShot : null,
 				st: state.sentenceTransformersOnly ? '1' : null,
@@ -305,6 +352,9 @@ function createFilters() {
 		state.minModelSizeM = state.availableMinModelSizeM;
 		state.maxModelSizeM = state.availableMaxModelSizeM;
 		state.sizeActive = false;
+		state.minActiveM = state.availableMinActiveM;
+		state.maxActiveM = state.availableMaxActiveM;
+		state.activeSizeActive = false;
 		state.zeroShot = 'allow_all';
 		state.instructions = 'both';
 		state.sentenceTransformersOnly = false;
@@ -357,6 +407,38 @@ function createFilters() {
 		},
 		get sizeActive() {
 			return state.sizeActive;
+		},
+		get minActiveM() {
+			return state.minActiveM;
+		},
+		set minActiveM(v: number) {
+			state.minActiveM = v;
+			state.activeSizeActive = true;
+			sync();
+		},
+		get maxActiveM() {
+			return state.maxActiveM;
+		},
+		set maxActiveM(v: number) {
+			state.maxActiveM = v;
+			state.activeSizeActive = true;
+			sync();
+		},
+		get activeSizeActive() {
+			return state.activeSizeActive;
+		},
+		/** Turn a size range off (back to the benchmark's bounds), without touching the URL twice. */
+		clearSize(kind: 'total' | 'active') {
+			if (kind === 'total') {
+				state.minModelSizeM = state.availableMinModelSizeM;
+				state.maxModelSizeM = state.availableMaxModelSizeM;
+				state.sizeActive = false;
+			} else {
+				state.minActiveM = state.availableMinActiveM;
+				state.maxActiveM = state.availableMaxActiveM;
+				state.activeSizeActive = false;
+			}
+			sync();
 		},
 		get zeroShot() {
 			return state.zeroShot;
@@ -447,6 +529,12 @@ function createFilters() {
 		get availableMaxModelSizeM() {
 			return state.availableMaxModelSizeM;
 		},
+		get availableMinActiveM() {
+			return state.availableMinActiveM;
+		},
+		get availableMaxActiveM() {
+			return state.availableMaxActiveM;
+		},
 		// Facet instances exposed for chip / count derivations in FilterContent
 		// (read-only — mutations still flow through toggleInSet / setAll so the
 		// URL sync stays automatic).
@@ -520,18 +608,10 @@ interface NarrowingResult {
 	// summary.customGroupings narrowed like taskTypesOut narrows taskTypes —
 	// empty groups/dimensions drop out.
 	customGroupingsOut: CustomGrouping[];
-	perRowAgg: WeakMap<
-		SummaryRow,
-		{
-			meanTask: number | null;
-			meanTaskType: number | null;
-			scoresByTaskType: Record<string, number>;
-			scoresByCustomGroup: Record<string, Record<string, number>>;
-		}
-	>;
-	// Per-task sorted (name, score) lists — backs the Borda cache,
-	// independent of the row filter (intersected at compute time).
-	sortedByTask: Map<string, readonly { name: string; v: number }[]>;
+	// Rows scored and ranked over the visible tasks (the API's in fullView),
+	// with Borda points and coverage, before any row filter. `null` until
+	// first needed.
+	pointedRows: SummaryRow[] | null;
 }
 const _narrowingCache = new WeakMap<BenchmarkSummary, NarrowingResult>();
 
@@ -583,8 +663,11 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		taskTypesOut = summary.taskTypes.filter((t) => visibleTaskTypes.has(t));
 		taskNamesOut = summary.tasks.filter((t) => visibleTaskNames.has(t));
 		// Bucket once so the per-row aggregate loop is O(rows × visibleTasks).
+		// Like the backend, skip tasks without results or that don't count.
 		const customGroupTaskLookupByDim = customGroupTaskLookup(summary);
+		const scoredTasks = new Set(rankedTasks(summary, taskNamesOut));
 		for (const t of visibleTasks) {
+			if (!scoredTasks.has(t.name)) continue;
 			const arr = tasksByType.get(t.type);
 			if (arr) arr.push(t.name);
 			else tasksByType.set(t.type, [t.name]);
@@ -626,14 +709,92 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		tasksByType,
 		customGroupTasksByLabel,
 		customGroupingsOut,
-		perRowAgg: new WeakMap(),
-		sortedByTask: new Map()
+		pointedRows: null
 	};
 	_narrowingCache.set(summary, result);
 	return result;
 }
 
-export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
+// Recompute scores and ranks over the visible tasks.
+function scoreAndRank(
+	summary: BenchmarkSummary,
+	narrow: NarrowingResult,
+	lenient: boolean
+): SummaryRow[] {
+	const { taskNamesOut, taskTypesOut, tasksByType, customGroupTasksByLabel, customGroupingsOut } =
+		narrow;
+	const tasks = rankedTasks(summary, taskNamesOut);
+	// Under a language filter the API averages the scores a model has. Ranks
+	// and custom groups still need every score.
+	const mean = lenient ? lenientMean : strictMean;
+
+	return rankRows(summary, tasks).map(({ row, rank, metrics }) => {
+		const meanOver = (names: readonly string[]) => mean(names.map((t) => row.scoresByTask[t]));
+
+		const scoresByTaskType: Record<string, number> = {};
+		for (const tt of taskTypesOut) {
+			const typeMean = meanOver(tasksByType.get(tt) ?? []);
+			if (typeMean !== null) scoresByTaskType[tt] = typeMean;
+		}
+
+		const scoresByCustomGroup: Record<string, Record<string, number>> = {};
+		for (const dim of customGroupingsOut) {
+			const dimOut: Record<string, number> = {};
+			for (const g of dim.groups) {
+				// Scoped groups can't be recomputed from whole-task scores, so they
+				// keep the server's value.
+				const v =
+					g.tasksComplete === false
+						? row.scoresByCustomGroup?.[dim.name]?.[g.label]
+						: strictMean(
+								(customGroupTasksByLabel.get(dim.name)?.get(g.label) ?? []).map(
+									(t) => row.scoresByTask[t]
+								)
+							);
+				if (v != null) dimOut[g.label] = v;
+			}
+			if (Object.keys(dimOut).length > 0) scoresByCustomGroup[dim.name] = dimOut;
+		}
+
+		return {
+			...row,
+			rank,
+			// Older APIs don't say which tasks count or list trained-on tasks
+			// without results, so keep their percentage.
+			zeroShotPct: summary.rankedTasks?.length ? zeroShotPct(row, tasks) : row.zeroShotPct,
+			meanTask: lenient ? meanOver(tasks) : metrics[summary.primaryMetric ?? 'mean_task'],
+			meanTaskType: lenient
+				? lenientMean([...tasksByType.values()].map(meanOver))
+				: metrics.mean_task_type,
+			scoresByTaskType,
+			scoresByCustomGroup
+		};
+	});
+}
+
+// Attach Borda points over `tasks` and task coverage to every row.
+function withPoints(
+	summary: BenchmarkSummary,
+	rows: readonly SummaryRow[],
+	tasks: readonly string[]
+): SummaryRow[] {
+	const points = new Map([...bordaCount(summary, tasks)].map(([r, p]) => [rowId(r), p]));
+	const hasAll = (row: SummaryRow, names: readonly string[]) =>
+		names.every((t) => Number.isFinite(row.scoresByTask[t]));
+	return rows.map((row) => ({
+		...row,
+		bordaPoints: points.get(rowId(row)) ?? 0,
+		coverage: { benchmark: hasAll(row, summary.tasks), visible: hasAll(row, tasks) }
+	}));
+}
+
+/**
+ * The summary narrowed by the sidebar filters and name search, with Borda
+ * points on every row. `scoreKey` re-ranks by that score and computes the
+ * Pareto tag over it; omitted, rows keep the Borda order and the tag uses
+ * Mean (Task).
+ */
+export function applyFilters(summary: BenchmarkSummary, scoreKey?: ScoreKey): BenchmarkSummary {
 	// Empty language pick set = "exclude everything"; the backend's `?languages=`
 	// treats it as no filter, so enforce the drop client-side.
 	if (filters.availableLanguages.length > 0 && filters.languages.size === 0) {
@@ -650,16 +811,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 	const lenient =
 		filters.languages.size > 0 && filters.languages.size < filters.availableLanguages.length;
 	const narrow = narrowTasks(summary, lenient);
-	const {
-		fullView,
-		visibleTasks,
-		taskTypesOut,
-		taskNamesOut,
-		tasksByType,
-		customGroupTasksByLabel,
-		customGroupingsOut,
-		perRowAgg
-	} = narrow;
+	const { fullView, visibleTasks, taskTypesOut, taskNamesOut, customGroupingsOut } = narrow;
 
 	// All tasks filtered out → drop rows too; otherwise the table renders model
 	// names with all-`—` aggregates.
@@ -685,6 +837,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		filters.modelTypes.size !== MODEL_TYPES.length ||
 		filters.modelModalities.size !== MODEL_MODALITIES.length ||
 		filters.sizeActive ||
+		filters.activeSizeActive ||
 		filters.zeroShot !== 'allow_all';
 	const matchesQuery = (row: SummaryRow): boolean => !q || modelSearchKey(row.model).includes(q);
 	// Every row filter except the name search — see `paretoModels` below.
@@ -714,12 +867,16 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		}
 
 		// Active size filter also drops unsized (proprietary) models.
-		if (filters.sizeActive) {
-			if (m.totalParamsB == null || m.totalParamsB <= 0) return false;
-			const paramsM = m.totalParamsB * 1000;
-			if (paramsM < filters.minModelSizeM) return false;
-			if (paramsM > filters.maxModelSizeM) return false;
-		}
+		if (
+			filters.sizeActive &&
+			!inParamRange(m.totalParamsB, filters.minModelSizeM, filters.maxModelSizeM)
+		)
+			return false;
+		if (
+			filters.activeSizeActive &&
+			!inParamRange(m.activeParamsB, filters.minActiveM, filters.maxActiveM)
+		)
+			return false;
 
 		if (filters.zeroShot === 'only_zero_shot' && row.zeroShotPct !== 100) return false;
 		if (filters.zeroShot === 'remove_unknown' && row.zeroShotPct === -1) return false;
@@ -727,197 +884,30 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		return true;
 	};
 
-	let candidates: SummaryRow[];
-	if (fullView) {
-		candidates = summary.rows.filter(passesRowFilter);
-	} else {
-		// Strict (no language filter): every visible task must be present.
-		// Lenient (language filter on): any present value contributes — matches
-		// the backend's `_skipna_false_mean` policy.
-		const meanOrNull = (sum: number, n: number, total: number): number | null => {
-			if (lenient) return n > 0 ? sum / n : null;
-			return total > 0 && n === total ? sum / total : null;
-		};
-		const computeAgg = (row: SummaryRow) => {
-			let taskSum = 0;
-			let taskN = 0;
-			for (const t of taskNamesOut) {
-				const v = row.scoresByTask[t];
-				if (v !== undefined) {
-					taskSum += v;
-					taskN++;
-				}
-			}
-			const meanTask = meanOrNull(taskSum, taskN, taskNamesOut.length);
+	// Every row, scored and ranked over the visible tasks, with its Borda
+	// points (the Borda Count score) and coverage, which decides whether a
+	// partially evaluated row shows a BT / Borda score (see `scoreOf`).
+	narrow.pointedRows ??= withPoints(
+		summary,
+		fullView ? summary.rows : scoreAndRank(summary, narrow, lenient),
+		rankedTasks(summary, taskNamesOut)
+	);
+	let allRows = narrow.pointedRows;
+	// Another score picked in the table header re-ranks every model by it.
+	if (scoreKey && scoreKey !== 'borda') allRows = rankByScore(allRows, scoreKey);
+	const candidates = allRows.filter(passesRowFilter);
 
-			const scoresByTaskType: Record<string, number> = {};
-			for (const tt of taskTypesOut) {
-				const typeTasks = tasksByType.get(tt);
-				if (!typeTasks || typeTasks.length === 0) continue;
-				let typeSum = 0;
-				let typeN = 0;
-				for (const name of typeTasks) {
-					const v = row.scoresByTask[name];
-					if (v !== undefined) {
-						typeSum += v;
-						typeN++;
-					}
-				}
-				const typeMean = meanOrNull(typeSum, typeN, typeTasks.length);
-				if (typeMean !== null) scoresByTaskType[tt] = typeMean;
-			}
-
-			let mttSum = 0;
-			let mttN = 0;
-			for (const tt of taskTypesOut) {
-				const v = scoresByTaskType[tt];
-				if (v !== undefined) {
-					mttSum += v;
-					mttN++;
-				}
-			}
-			const meanTaskType = meanOrNull(mttSum, mttN, taskTypesOut.length);
-
-			// Same bucket-and-average as scoresByTaskType above, keyed by
-			// (dimension, label) via customGroupTasksByLabel instead of task type.
-			const scoresByCustomGroup: Record<string, Record<string, number>> = {};
-			for (const [dim, byLabel] of customGroupTasksByLabel) {
-				const dimOut: Record<string, number> = {};
-				for (const [label, tasks] of byLabel) {
-					let groupSum = 0;
-					let groupN = 0;
-					for (const name of tasks) {
-						const v = row.scoresByTask[name];
-						if (v !== undefined) {
-							groupSum += v;
-							groupN++;
-						}
-					}
-					const groupMean = meanOrNull(groupSum, groupN, tasks.length);
-					if (groupMean !== null) dimOut[label] = groupMean;
-				}
-				if (Object.keys(dimOut).length > 0) scoresByCustomGroup[dim] = dimOut;
-			}
-
-			// Scoped groups never get a bucket above, so carry the row's
-			// original server value through instead of leaving it missing.
-			for (const dim of customGroupingsOut) {
-				for (const g of dim.groups) {
-					if (g.tasksComplete !== false) continue;
-					const v = row.scoresByCustomGroup?.[dim.name]?.[g.label];
-					if (v === undefined) continue;
-					let dimOut = scoresByCustomGroup[dim.name];
-					if (!dimOut) {
-						dimOut = {};
-						scoresByCustomGroup[dim.name] = dimOut;
-					}
-					dimOut[g.label] = v;
-				}
-			}
-
-			return { meanTask, meanTaskType, scoresByTaskType, scoresByCustomGroup };
-		};
-
-		candidates = [];
-		for (const row of summary.rows) {
-			if (
-				!passesRowFilter(row) ||
-				!taskNamesOut.some((task) => Number.isFinite(row.scoresByTask[task]))
-			)
-				continue;
-			let agg = perRowAgg.get(row);
-			if (!agg) {
-				agg = computeAgg(row);
-				perRowAgg.set(row, agg);
-			}
-			candidates.push({
-				...row,
-				meanTask: agg.meanTask,
-				meanTaskType: agg.meanTaskType,
-				scoresByTaskType: agg.scoresByTaskType,
-				scoresByCustomGroup: agg.scoresByCustomGroup
-			});
-		}
-	}
+	// Ranks compare all models, like the API's. Row filters hide models and
+	// renumber the rest; name search alone keeps the original ranks.
+	const rankedRows = rowFilterActive ? renumber(candidates) : candidates;
 
 	// Like rank, the frontier ignores the name search (a find-in-table
 	// gesture): searching "e5" must not mark the best e5 models as Pareto
-	// just because it hid the models that dominate them.
-	const paretoModels = paretoFrontier(candidates);
-	const paretoRangesById = paretoRanges(candidates, paretoModels);
-	// BT score is relative to the field being compared on, so any task or row
-	// narrowing refits it on the visible candidates (name search excluded, like
-	// rank and Pareto). The API's value and interval stand for the full view.
-	if (!fullView || rowFilterActive) {
-		const btScores = computeBtScore(candidates, taskNamesOut);
-		candidates = candidates.map((r) => {
-			const e = btScores.get(rowId(r));
-			return { ...r, btScore: e?.score ?? null, btScoreLow: null, btScoreHigh: null };
-		});
-	}
-	const rows = candidates;
-
-	// Re-rank: fresh Borda when tasks narrowed; renumber 1..N when only rows
-	// narrowed; keep API ranks for name-search-only (find-in-table gesture).
-	let rankedRows: typeof rows;
-	if (fullView) {
-		if (rowFilterActive) {
-			let rank = 0;
-			rankedRows = rows.map((row, i) => {
-				if (i === 0 || rows[i - 1].rank !== row.rank) rank = i + 1;
-				return { ...row, rank };
-			});
-		} else {
-			rankedRows = rows;
-		}
-	} else {
-		const { sortedByTask } = narrow;
-		if (sortedByTask.size === 0) {
-			for (const taskName of taskNamesOut) {
-				const ranked: { name: string; v: number }[] = [];
-				for (const r of summary.rows) {
-					const v = r.scoresByTask[taskName];
-					if (Number.isFinite(v)) ranked.push({ name: rowId(r), v });
-				}
-				ranked.sort((a, b) => b.v - a.v);
-				sortedByTask.set(taskName, ranked);
-			}
-		}
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const visibleNames = new Set<string>();
-		for (const r of rows) visibleNames.add(rowId(r));
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity
-		const bordaPoints = new Map<string, number>();
-		for (const taskName of taskNamesOut) {
-			const ranked = sortedByTask.get(taskName);
-			if (!ranked) continue;
-			const scored = ranked.filter((r) => visibleNames.has(r.name));
-			for (let start = 0; start < scored.length; ) {
-				let end = start + 1;
-				while (end < scored.length && scored[end].v === scored[start].v) end++;
-				// Tied runs share the average of their one-based task ranks.
-				const points = visibleNames.size - (start + 1 + end) / 2;
-				for (let i = start; i < end; i++) {
-					const id = scored[i].name;
-					bordaPoints.set(id, (bordaPoints.get(id) ?? 0) + points);
-				}
-				start = end;
-			}
-		}
-		let rank = 0;
-		rankedRows = rows
-			.map((row) => ({ row, borda: bordaPoints.get(rowId(row)) ?? 0 }))
-			.sort((a, b) => {
-				if (a.borda !== b.borda) return b.borda - a.borda;
-				const am = a.row.meanTask ?? -Infinity;
-				const bm = b.row.meanTask ?? -Infinity;
-				return bm - am;
-			})
-			.map(({ row, borda }, i, sorted) => {
-				if (i === 0 || sorted[i - 1].borda !== borda) rank = i + 1;
-				return { ...row, rank };
-			});
-	}
+	// just because it hid the models that dominate them. It's always over
+	// active parameters; the score is the picked one (Mean (Task) by default).
+	const paretoScore = scoreKey ? scoreFn(scoreKey) : undefined;
+	const paretoModels = paretoFrontier(rankedRows, paretoScore);
+	const paretoRangesById = paretoRanges(rankedRows, paretoModels);
 
 	return {
 		...summary,
@@ -925,6 +915,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		tasks: taskNamesOut,
 		tasksMeta: visibleTasks,
 		customGroupings: customGroupingsOut,
+		primaryMetric: lenient ? 'mean_task' : summary.primaryMetric,
 		rows: q ? rankedRows.filter(matchesQuery) : rankedRows,
 		paretoModels,
 		paretoRanges: paretoRangesById

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 
 	interface Props {
 		min: number;
@@ -30,18 +30,44 @@
 		ticks = []
 	}: Props = $props();
 
-	// Local state drives the inputs via bind:value so the DOM and the visual
-	// fill stay perfectly in sync during a drag, regardless of the parent
-	// finishing its re-render. Props are pushed in via $effect.
+	// Local state drives the thumbs, fill and labels, so they follow the
+	// pointer at once. The parent hears about it on a short debounce
+	// (`commit`): applying a filter re-ranks and redraws whole tables, which
+	// per pointer step made dragging stutter. Prop changes from outside
+	// (reset, chip clear) are pushed in via $effect.
 	let localMin = $state(untrack(() => valueMin));
 	let localMax = $state(untrack(() => valueMax));
 
 	$effect(() => {
-		if (valueMin !== localMin) localMin = valueMin;
+		const v = valueMin;
+		untrack(() => {
+			if (pending.min == null && v !== localMin) localMin = v;
+		});
 	});
 	$effect(() => {
-		if (valueMax !== localMax) localMax = valueMax;
+		const v = valueMax;
+		untrack(() => {
+			if (pending.max == null && v !== localMax) localMax = v;
+		});
 	});
+
+	const COMMIT_DELAY = 150;
+	const pending: { min: number | null; max: number | null } = { min: null, max: null };
+	let commitTimer: ReturnType<typeof setTimeout> | undefined;
+	function flush() {
+		clearTimeout(commitTimer);
+		const { min: lo, max: hi } = pending;
+		pending.min = pending.max = null;
+		if (lo != null) onMinChange(lo);
+		if (hi != null) onMaxChange(hi);
+	}
+	function commit(side: 'min' | 'max', v: number, now = false) {
+		pending[side] = v;
+		clearTimeout(commitTimer);
+		if (now) flush();
+		else commitTimer = setTimeout(flush, COMMIT_DELAY);
+	}
+	onDestroy(flush);
 
 	function pct(v: number): number {
 		if (max === min) return 0;
@@ -53,11 +79,11 @@
 
 	function onMinInput() {
 		if (localMin > localMax) localMin = localMax;
-		onMinChange(localMin);
+		commit('min', localMin);
 	}
 	function onMaxInput() {
 		if (localMax < localMin) localMax = localMin;
-		onMaxChange(localMax);
+		commit('max', localMax);
 	}
 
 	// Editable labels (only rendered when `parse` is provided). Each side
@@ -90,7 +116,7 @@
 		const clamped = Math.max(min, Math.min(localMax, v));
 		if (clamped !== localMin) {
 			localMin = clamped;
-			onMinChange(clamped);
+			commit('min', clamped, true);
 		}
 		minDraft = format(localMin);
 	}
@@ -105,7 +131,7 @@
 		const clamped = Math.min(max, Math.max(localMin, v));
 		if (clamped !== localMax) {
 			localMax = clamped;
-			onMaxChange(clamped);
+			commit('max', clamped, true);
 		}
 		maxDraft = format(localMax);
 	}
@@ -156,13 +182,13 @@
 				const clamped = Math.min(v, localMax);
 				if (clamped !== localMin) {
 					localMin = clamped;
-					onMinChange(clamped);
+					commit('min', clamped);
 				}
 			} else {
 				const clamped = Math.max(v, localMin);
 				if (clamped !== localMax) {
 					localMax = clamped;
-					onMaxChange(clamped);
+					commit('max', clamped);
 				}
 			}
 		}
@@ -186,6 +212,7 @@
 			trackEl.removeEventListener('pointermove', onMove);
 			trackEl.removeEventListener('pointerup', onUp);
 			trackEl.removeEventListener('pointercancel', onUp);
+			flush();
 		}
 		trackEl.addEventListener('pointermove', onMove);
 		trackEl.addEventListener('pointerup', onUp);
@@ -236,6 +263,7 @@
 			{step}
 			bind:value={localMin}
 			oninput={onMinInput}
+			onchange={flush}
 			class="input min"
 			style:z-index={localMin > max - (max - min) * 0.1 ? 4 : 3}
 			aria-label="Minimum"
@@ -247,6 +275,7 @@
 			{step}
 			bind:value={localMax}
 			oninput={onMaxInput}
+			onchange={flush}
 			class="input max"
 			aria-label="Maximum"
 		/>

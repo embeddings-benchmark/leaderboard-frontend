@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { safeIdle } from '$lib/idle';
-	import { filters, MODEL_MODALITIES } from '$lib/stores/filters.svelte';
+	import { filters, inParamRange, MODEL_MODALITIES } from '$lib/stores/filters.svelte';
 	import { opennessMeets, opennessScore } from '$lib/openness';
 	import FilterSidebar from '$lib/components/FilterSidebar.svelte';
 	import ModalityIcon from '$lib/components/ModalityIcon.svelte';
@@ -175,6 +175,9 @@
 		const sizeMin = filters.minModelSizeM;
 		const sizeMax = filters.maxModelSizeM;
 		const sizeActive = filters.sizeActive;
+		const activeMin = filters.minActiveM;
+		const activeMax = filters.maxActiveM;
+		const activeSizeActive = filters.activeSizeActive;
 		const langPicked = languagesPicked;
 		const langCount = LANGUAGES.length;
 		const langActive = langCount > 0 && langPicked.size !== langCount;
@@ -200,12 +203,8 @@
 				}
 				if (!any) return false;
 			}
-			if (sizeActive) {
-				if (m.totalParamsB == null || m.totalParamsB <= 0) return false;
-				const paramsM = m.totalParamsB * 1000;
-				if (paramsM < sizeMin) return false;
-				if (paramsM > sizeMax) return false;
-			}
+			if (sizeActive && !inParamRange(m.totalParamsB, sizeMin, sizeMax)) return false;
+			if (activeSizeActive && !inParamRange(m.activeParamsB, activeMin, activeMax)) return false;
 			// Language predicate: "all on" = filter off; otherwise require
 			// at least one declared language to be in the picked set.
 			// Models with no declared languages (`undefined`/`[]`) get a
@@ -297,18 +296,14 @@
 	<main id="main-content" tabindex="-1" class="layout-main">
 		<header class="hero index-hero">
 			<h1>Models</h1>
-			<p class="lead">
-				Every model in the leaderboard with its architecture type, parameter count, embedding
-				dimension, max context, and release date. Filters here share state with the leaderboard on
-				every benchmark detail page.
-			</p>
 			<p class="contribute-note">
-				To add your model, follow our
+				Click a card to see more about the model and how it performs on each benchmark. To add your
+				model, follow our
 				<a
 					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_model/"
 					target="_blank"
 					rel="noreferrer">contributor guide</a
-				>. Already have scores? Read the
+				>. Already have model scores? See the
 				<a
 					href="https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/"
 					target="_blank"

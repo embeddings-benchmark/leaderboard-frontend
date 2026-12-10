@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	ariaSort,
 	bestPerColumn,
+	benchmarkVersion,
 	buildSlugIndex,
+	dedupeRows,
 	defaultDirFor,
 	encodeUrlPart,
 	fmtInt,
@@ -439,5 +441,47 @@ describe('rowId', () => {
 		expect(idA).not.toBe(idB);
 		expect(idA).not.toContain('[object Object]');
 		expect(idB).not.toContain('[object Object]');
+	});
+});
+
+describe('dedupeRows', () => {
+	const r = (name: string, tasks: number, experiments: Record<string, unknown> | null = null) => ({
+		model: { name },
+		experiments,
+		scoresByTask: Object.fromEntries(Array.from({ length: tasks }, (_, i) => [`t${i}`, 0.5]))
+	});
+
+	it('keeps the better-covered copy of a duplicated model, in place', () => {
+		const real = r('codefuse-ai/F2LLM-v2-80M', 131);
+		const stray = r('codefuse-ai/F2LLM-v2-80M', 1);
+		const other = r('b', 10);
+		expect(dedupeRows([real, other, stray])).toEqual([real, other]);
+		expect(dedupeRows([stray, other, real])).toEqual([other, real]);
+	});
+
+	it('treats experiment variants as distinct rows', () => {
+		const rows = [r('m', 5), r('m', 5, { colbert: true })];
+		expect(dedupeRows(rows)).toBe(rows);
+	});
+});
+
+describe('benchmarkVersion', () => {
+	it.each([
+		['MTEB(eng, v2)', 'English', 'v2'],
+		['MTEB(rus, v1.1)', 'Russian', 'v1.1'],
+		['ChemTEB(v1.1)', 'Chemical', 'v1.1'],
+		['MTEB(Africa, v1, lite)', 'African Lite', 'v1'],
+		['VN-MTEB (vie, v1)', 'Vietnamese', 'v1'],
+		['JMTEB-lite(v1)', 'Japanese', 'lite v1'],
+		['ChemTEB', 'Chemical', null],
+		['RTEB(deu, beta)', 'RTEB German', null],
+		['ViDoRe(v1&v2)', 'ViDoRe (V1&V2)', null],
+		// Already in the display name.
+		['ViDoRe(v3)', 'ViDoRe V3', null],
+		['ViDoRe(v3.1, reranking)', 'ViDoRe v3.1 Reranking', null],
+		['KoViDoRe(v2)', 'KoViDoRe v2', null],
+		['ViDoRe(v1)', 'ViDoRe(v1)', null]
+	])('%s (%s) → %s', (name, display, want) => {
+		expect(benchmarkVersion(name, display)).toBe(want);
 	});
 });
