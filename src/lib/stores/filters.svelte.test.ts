@@ -459,7 +459,7 @@ describe('applyFilters: score picked in the table header', () => {
 		expect(out.rows.map((r) => r.btScore)).toEqual([1100, 1050, 1000, 900]);
 	});
 
-	it('shows no BT / Borda score for partially evaluated rows, but still ranks them', () => {
+	it('shows no BT / Borda score for partially evaluated rows and ranks them last', () => {
 		// D has no T3 result (the API leaves its means null).
 		const base = withBt({ 'org/A': 1100, 'org/B': 1000, 'org/C': 900, 'org/D': 1200 });
 		const s = {
@@ -477,7 +477,9 @@ describe('applyFilters: score picked in the table header', () => {
 		};
 		const out = applyFilters(s, 'btScore');
 		const d = out.rows.find((r) => r.model.name === 'org/D')!;
-		expect(d.rank).toBe(1);
+		// Highest raw BT, but partial: below every fully evaluated model.
+		expect(out.rows.map((r) => r.model.name)).toEqual(['org/A', 'org/B', 'org/C', 'org/D']);
+		expect(d.rank).toBe(4);
 		expect(scoreOf(d, 'btScore')).toBeNull();
 		expect(scoreOf(d, 'borda')).toBeNull();
 		// Not on the Pareto frontier: it has no score to place it by.

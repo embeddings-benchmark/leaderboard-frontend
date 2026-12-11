@@ -14,7 +14,7 @@ import {
 	strictMean,
 	zeroShotPct
 } from '$lib/ranking';
-import { rankByScore, scoreFn, type ScoreKey } from '$lib/score';
+import { rankByScore, scoreFn, unscoredLast, type ScoreKey } from '$lib/score';
 import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
@@ -895,6 +895,9 @@ export function applyFilters(summary: BenchmarkSummary, scoreKey?: ScoreKey): Be
 	let allRows = narrow.pointedRows;
 	// Another score picked in the table header re-ranks every model by it.
 	if (scoreKey && scoreKey !== 'borda') allRows = rankByScore(allRows, scoreKey);
+	// Models without a score for it (partial evaluations) go below every model
+	// with one, whichever score is picked.
+	if (scoreKey) allRows = unscoredLast(allRows, scoreKey);
 	const candidates = allRows.filter(passesRowFilter);
 
 	// Ranks compare all models, like the API's. Row filters hide models and

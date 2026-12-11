@@ -244,7 +244,8 @@ export interface SummaryRow {
 	bordaPoints?: number;
 	// Frontend-only, set by `applyFilters`: whether the row has a score on
 	// every task of the benchmark / every visible task. A partial row shows
-	// no BT / Borda score but keeps its rank (`scoreOf` in `$lib/score`).
+	// no BT / Borda score and is ranked after every scored row (`scoreOf`,
+	// `unscoredLast` in `$lib/score`).
 	// Absent means not checked, treated as complete.
 	coverage?: { benchmark: boolean; visible: boolean };
 	scoresByTaskType: Record<string, number>;

@@ -6,7 +6,8 @@ import {
 	fmtScore,
 	isPartial,
 	rankByScore,
-	scoreOf
+	scoreOf,
+	unscoredLast
 } from './score';
 
 function row(name: string, values: Partial<SummaryRow> = {}, rank = 1): SummaryRow {
@@ -100,6 +101,50 @@ describe('partial evaluation', () => {
 			['partial', 1],
 			['full', 2]
 		]);
+	});
+});
+
+describe('unscoredLast', () => {
+	const full = { coverage: { benchmark: true, visible: true } };
+	const partial = { coverage: { benchmark: false, visible: false } };
+	const names = (rows: SummaryRow[]) => rows.map((r) => [r.model.name, r.rank]);
+
+	it('moves partial rows below every scored row, keeping their order', () => {
+		const rows = rankByScore(
+			[
+				row('full-low', { btScore: 900, ...full }),
+				row('partial-high', { btScore: 1100, ...partial }),
+				row('full-high', { btScore: 1000, ...full }),
+				row('partial-low', { btScore: 800, ...partial })
+			],
+			'btScore'
+		);
+		expect(names(unscoredLast(rows, 'btScore'))).toEqual([
+			['full-high', 1],
+			['full-low', 2],
+			['partial-high', 3],
+			['partial-low', 4]
+		]);
+	});
+
+	it('works on the incoming (Borda) order and keeps ties', () => {
+		const rows = [
+			row('a', { bordaPoints: 9, ...full }, 1),
+			row('p', { bordaPoints: 8, ...partial }, 2),
+			row('b', { bordaPoints: 7, ...full }, 3),
+			row('c', { bordaPoints: 7, ...full }, 3)
+		];
+		expect(names(unscoredLast(rows, 'borda'))).toEqual([
+			['a', 1],
+			['b', 2],
+			['c', 2],
+			['p', 4]
+		]);
+	});
+
+	it('returns the rows unchanged when every row has a score', () => {
+		const rows = [row('a', { btScore: 1, ...full }, 1), row('b', { btScore: 0, ...full }, 2)];
+		expect(unscoredLast(rows, 'btScore')).toEqual(rows);
 	});
 });
 

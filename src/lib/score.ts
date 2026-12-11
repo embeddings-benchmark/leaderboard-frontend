@@ -23,12 +23,12 @@ export const SCORE_OPTIONS: readonly ScoreOption[] = [
 	{
 		key: 'btScore',
 		label: 'BT Score',
-		info: "Bradley-Terry (BT) score, a rating on an Elo-like scale (centered on 1000) fitted from head-to-head wins: on every task each model is compared with every other, the higher score wins. A model with a score on a task beats one without, and two models without one tie. Scale-invariant, so mixed metrics don't skew it. The bar shows the 95% bootstrap interval over tasks. Computed over the full benchmark: sidebar filters don't change it. Models not evaluated on every task show no score but keep their rank. See the Task information tab for details."
+		info: "Bradley-Terry (BT) score, a rating on an Elo-like scale (centered on 1000) fitted from head-to-head wins: on every task each model is compared with every other, the higher score wins. A model with a score on a task beats one without, and two models without one tie. Scale-invariant, so mixed metrics don't skew it. The bar shows the 95% bootstrap interval over tasks. Computed over the full benchmark: sidebar filters don't change it. Models not evaluated on every task show no score and are ranked after those that are. See the Task information tab for details."
 	},
 	{
 		key: 'borda',
 		label: 'Borda Count',
-		info: 'Borda count: on every task, each model earns one point per model it beats (ties split the point). Points are summed over the visible tasks. Rewards consistent breadth over single peaks. Models not evaluated on every visible task show no score but keep their rank.'
+		info: 'Borda count: on every task, each model earns one point per model it beats (ties split the point). Points are summed over the visible tasks. Rewards consistent breadth over single peaks. Models not evaluated on every visible task show no score and are ranked after those that are.'
 	},
 	{
 		key: 'meanTask',
@@ -97,7 +97,7 @@ export function rankValueOf(row: SummaryRow, key: ScoreKey): number | null {
  * `null`): a missing task counts as a loss, so their BT / Borda would sit far
  * below fully evaluated peers for lack of results rather than quality. BT
  * checks the whole benchmark (it's fitted on every task), Borda the visible
- * tasks. They still get a rank from `rankValueOf`.
+ * tasks. `unscoredLast` ranks them after every scored model.
  */
 export function scoreOf(row: SummaryRow, key: ScoreKey): number | null {
 	if (key === 'btScore' && row.coverage?.benchmark === false) return null;
@@ -161,6 +161,35 @@ export function rankByScore<R extends SummaryRow>(rows: readonly R[], key: Score
 	let rank = 0;
 	return withValue.map(({ row, v }, i) => {
 		if (i === 0 || v == null || withValue[i - 1].v !== v) rank = i + 1;
+		return row.rank === rank ? row : { ...row, rank };
+	});
+}
+
+/**
+ * `rows` (ranked) with the rows that have no displayed score for `key` moved
+ * below every scored row: partial evaluations first, in their incoming
+ * order (by raw value: a lower bound on where they'd land), then rows with no
+ * value at all.
+ * Ranks are renumbered in that order; ties keep sharing a rank.
+ */
+export function unscoredLast<R extends SummaryRow>(rows: readonly R[], key: ScoreKey): R[] {
+	const tier = (row: R) => (scoreOf(row, key) != null ? 0 : rankValueOf(row, key) != null ? 1 : 2);
+	const items = rows.map((row, i) => ({ row, t: tier(row), i }));
+	if (items.every((x) => x.t === 0)) return [...rows];
+	// Ranks follow (group, incoming rank); ties keep sharing one.
+	const byRank = [...items].sort((a, b) => a.t - b.t || a.row.rank - b.row.rank);
+	const ranks = new Map<R, number>();
+	byRank.forEach((x, i) => {
+		const prev = byRank[i - 1];
+		ranks.set(
+			x.row,
+			prev && prev.t === x.t && prev.row.rank === x.row.rank ? ranks.get(prev.row)! : i + 1
+		);
+	});
+	// Rows keep their incoming order within each group (HUME's isn't by rank).
+	items.sort((a, b) => a.t - b.t || a.i - b.i);
+	return items.map(({ row }) => {
+		const rank = ranks.get(row)!;
 		return row.rank === rank ? row : { ...row, rank };
 	});
 }
