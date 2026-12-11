@@ -1,8 +1,4 @@
 <script lang="ts" module>
-	export interface LegendItem {
-		label: string;
-		kind: 'frontier' | 'reference';
-	}
 	export interface FrontierItem {
 		/** `rowId` — unique per experiment variant; the `{#each}` key. */
 		id: string;
@@ -21,50 +17,40 @@
 
 <script lang="ts">
 	// Shared shell for the Performance per Model Size / over Time tabs: an
-	// optional legend row for the frontier (+ reference) line, the chart, and
-	// a side panel listing the models on the frontier. `color` is the chart's
-	// frontier line colour, reused by the legend swatch and the panel dots.
-	import type { PlotSpec } from '$lib/charts/figures';
-	import { REFERENCE_COLOR } from '$lib/charts/figures';
+	// optional caveat note, the chart, and a side panel listing the models on
+	// the frontier. `color` is the chart's
+	// frontier line colour, reused by the line joining the panel's dots.
+	import type { ScatterSpec } from '$lib/charts/figures';
 	import { resolve } from '$app/paths';
 	import { modelPath } from '$lib/format';
-	import PlotlyChart from './PlotlyChart.svelte';
+	import ScatterChart from './ScatterChart.svelte';
 
 	interface Props {
-		spec: PlotSpec;
+		spec: ScatterSpec;
 		height: number;
 		color: string;
-		legend?: LegendItem[];
-		/** Optional caveat shown under the legend. */
+		/** Optional caveat shown above the chart. */
 		note?: string;
 		title: string;
 		items: FrontierItem[];
 	}
-	let { spec, height, color, legend = [], note = '', title, items }: Props = $props();
+	let { spec, height, color, note = '', title, items }: Props = $props();
 	// Both tabs stay mounted, so the heading id must be per-instance.
 	const headingId = $props.id();
-	// Hovering or focusing a panel entry shows its bubble's hover label on the
-	// chart; clicking still follows the link to the model page.
-	let chart = $state<{ hoverPoint: (id: string) => void; unhover: () => void }>();
+	// Hovering or focusing a panel entry shows its point's tooltip on the
+	// chart; hovering a point highlights its panel entry. Clicking an entry
+	// opens the model page; clicking a point pins it.
+	let highlight = $state<string | null>(null);
+	let hovered = $state<string | null>(null);
 </script>
 
-<div class="frontier-chart" style:--frontier={color} style:--reference={REFERENCE_COLOR}>
-	{#if legend.length > 0}
-		<ul class="legend" aria-label="Chart lines">
-			{#each legend as item (item.label)}
-				<li>
-					<span class="swatch {item.kind}" aria-hidden="true"></span>
-					{item.label}
-				</li>
-			{/each}
-		</ul>
-	{/if}
+<div class="frontier-chart" style:--frontier={color}>
 	{#if note}
 		<p class="note">{note}</p>
 	{/if}
 	<div class="layout">
 		<div class="chart">
-			<PlotlyChart bind:this={chart} data={spec.data} layout={spec.layout} {height} />
+			<ScatterChart {spec} {height} {color} {highlight} bind:hovered />
 		</div>
 		{#if items.length > 0}
 			<aside class="panel" aria-labelledby={headingId} style:--panel-max="{height}px">
@@ -73,10 +59,11 @@
 					{#each items as item (item.id)}
 						<li
 							data-model-type={item.modelType}
-							onpointerenter={() => chart?.hoverPoint(item.id)}
-							onpointerleave={() => chart?.unhover()}
-							onfocusin={() => chart?.hoverPoint(item.id)}
-							onfocusout={() => chart?.unhover()}
+							class:active={hovered === item.id}
+							onpointerenter={() => (highlight = item.id)}
+							onpointerleave={() => (highlight = null)}
+							onfocusin={() => (highlight = item.id)}
+							onfocusout={() => (highlight = null)}
 						>
 							<a
 								class="name"
@@ -99,34 +86,10 @@
 </div>
 
 <style>
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 20px;
-		margin: 0 0 12px;
-		padding: 0;
-		list-style: none;
-		font-size: 12px;
-		color: var(--text-muted);
-	}
 	.note {
-		margin: -4px 0 12px;
+		margin: 0 0 12px;
 		font-size: 12px;
 		color: var(--text-subtle);
-	}
-	.legend li {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.swatch {
-		width: 22px;
-	}
-	.swatch.frontier {
-		border-top: 2px solid var(--frontier);
-	}
-	.swatch.reference {
-		border-top: 1.5px dashed var(--reference);
 	}
 	.layout {
 		display: grid;
@@ -182,23 +145,52 @@
 			'. variant variant'
 			'. detail meta';
 		column-gap: 8px;
+		position: relative;
 		padding: 5px 6px;
 		border-radius: 6px;
 	}
-	.panel li:hover {
+	.panel li:hover,
+	.panel li.active {
 		background: var(--row-hover);
 	}
 	/* Dot in the frontier line's color ties each entry to the chart. */
+	/* The list mirrors the chart: blue dots (the frontier points) strung on
+	   the grey frontier line. */
 	.panel li::before {
 		content: '';
 		grid-area: dot;
 		/* Pinned to the first line of the name, which may wrap. */
 		align-self: start;
-		margin-top: 6px;
-		width: 6px;
-		height: 6px;
+		position: relative;
+		z-index: 1;
+		margin-top: 5px;
+		width: 8px;
+		height: 8px;
+		margin-left: -1px;
 		border-radius: 50%;
+		background: var(--primary);
+	}
+	/* Connector through the dot column, centred on the dots (14px down: 5px
+	   padding + 5px margin + 4px radius); the first starts and the last ends
+	   at its dot. Kept inside each row so hover backgrounds don't cut it. */
+	.panel li::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 8px;
+		width: 2px;
 		background: var(--frontier);
+	}
+	.panel li:first-child::after {
+		top: 14px;
+	}
+	.panel li:last-child::after {
+		bottom: auto;
+		height: 14px;
+	}
+	.panel li:only-child::after {
+		display: none;
 	}
 	.name {
 		grid-area: name;

@@ -2,15 +2,19 @@
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import type { Benchmark } from '$lib/types';
-	import { apiUrl, fmtCompact, isIconUrl, slug, sortModalities } from '$lib/format';
-	import CopyableId from './CopyableId.svelte';
+	import { benchmarkLabel, benchmarkVersion, fmtCompact, slug, sortModalities } from '$lib/format';
 	import MarkdownText from './MarkdownText.svelte';
 	import ModalityIcon from './ModalityIcon.svelte';
 
 	interface Props {
 		b: Benchmark;
+		/** Display name for a benchmark by exact name, for the newer-version
+		 *  note (falls back to this card's own display name). */
+		displayNameOf?: (name: string) => string | undefined;
 	}
-	let { b }: Props = $props();
+	let { b, displayNameOf }: Props = $props();
+	let version = $derived(benchmarkVersion(b.name, b.displayName));
+	const label = (name: string) => benchmarkLabel(name, displayNameOf?.(name) ?? b.displayName);
 	// Card accent follows the canonical modality priority
 	// (`video → audio → image → text`) — the same order the badge row
 	// uses below. Previously took `modalities[0]` from the API's
@@ -25,26 +29,10 @@
 	data-modality={accentModality}
 >
 	<div class="card-head">
-		{#if b.icon}
-			{#if isIconUrl(b.icon)}
-				<img
-					class="card-icon icon-tile"
-					src={apiUrl(b.icon)}
-					alt="{b.displayName} icon"
-					width="28"
-					height="28"
-					loading="lazy"
-					decoding="async"
-					fetchpriority="low"
-					crossorigin="anonymous"
-				/>
-			{:else}
-				<span class="card-icon icon-tile icon-tile-text" aria-hidden="true">{b.icon}</span>
-			{/if}
-		{/if}
 		<div class="card-titles">
-			<span class="title card-title" title={b.displayName}>{b.displayName}</span>
-			<CopyableId value={b.name} ariaLabel="Copy benchmark id" />
+			<span class="title card-title" title={b.displayName}
+				>{b.displayName}{#if version}<span class="bench-version">{version}</span>{/if}</span
+			>
 		</div>
 	</div>
 	<p class="card-desc"><MarkdownText text={b.description} /></p>
@@ -71,16 +59,16 @@
 		<button
 			type="button"
 			class="newer-note"
-			title="Open {b.newVersion[0]}"
+			title="Open {label(b.newVersion[0])}"
 			onclick={(e) => {
 				e.stopPropagation();
 				e.preventDefault();
 				goto(resolve('/benchmark/[name]', { name: slug(b.newVersion![0]) }));
 			}}
 		>
-			<span class="newer-label">Newer version</span>
+			<span class="newer-label">Newer version:</span>
 			{#each b.newVersion as nv (nv)}
-				<code class="newer-link">{nv}</code>
+				<span class="newer-link">{label(nv)}</span>
 			{/each}
 		</button>
 	{/if}
@@ -108,11 +96,6 @@
 		align-items: flex-start;
 		gap: 10px;
 	}
-	/* 1 px nudge so the icon's optical centre aligns with the title. */
-	.card-icon {
-		--icon-size: 28px;
-		margin-top: 1px;
-	}
 	.card-titles {
 		display: flex;
 		flex-direction: column;
@@ -120,16 +103,6 @@
 		gap: 4px;
 		min-width: 0;
 		flex: 1;
-	}
-	/* Ghost the CopyableId pill until hover so it doesn't compete with
-	   the title. */
-	.card-titles {
-		--copyable-bg: transparent;
-		--copyable-border: transparent;
-		--copyable-text: var(--text-subtle);
-		--copyable-bg-hover: var(--surface-muted);
-		--copyable-border-hover: var(--border);
-		--copyable-text-hover: var(--text);
 	}
 	.newer-note {
 		display: inline-flex;
@@ -159,17 +132,10 @@
 		outline-offset: 2px;
 	}
 	.newer-label {
-		font-weight: 700;
-		letter-spacing: 0.03em;
-		text-transform: uppercase;
-		font-size: 10px;
+		font-size: 12px;
 	}
 	.newer-link {
-		font-family: var(--font-mono);
-		font-size: 11px;
-		padding: 1px 6px;
-		background: var(--surface);
-		border-radius: 4px;
-		color: var(--primary-strong);
+		font-size: 12px;
+		font-weight: 600;
 	}
 </style>

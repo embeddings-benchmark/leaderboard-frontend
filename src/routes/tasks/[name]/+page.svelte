@@ -12,7 +12,8 @@
 	import ModalityIcon from '$lib/components/ModalityIcon.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
-	import { experimentLabel, slug, sortModalities } from '$lib/format';
+	import { benchmarkVersion, experimentLabel, slug, sortModalities } from '$lib/format';
+	import { fmtMetric } from '$lib/metric';
 	import { clampTooltipX } from '$lib/cell-hover';
 	import ScrollToTopButton from '$lib/components/ScrollToTopButton.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
@@ -85,11 +86,15 @@
 	let benchTasksSets = $derived(allBenchmarks.map((b) => new Set(b.tasks)));
 	let benchmarks = $derived.by(() => {
 		if (!taskName || allBenchmarks.length === 0) return [];
-		const out: { name: string; display: string }[] = [];
+		const out: { name: string; display: string; version: string | null }[] = [];
 		for (let i = 0; i < allBenchmarks.length; i++) {
 			if (benchTasksSets[i].has(taskName)) {
 				const b = allBenchmarks[i];
-				out.push({ name: b.name, display: b.displayName });
+				out.push({
+					name: b.name,
+					display: b.displayName,
+					version: benchmarkVersion(b.name, b.displayName)
+				});
 			}
 		}
 		return out;
@@ -353,7 +358,7 @@
 				<span class="eyebrow dim">In benchmark{multipleBenchmarks ? 's' : ''}:</span>
 				{#each benchmarks as b (b.name)}
 					<a class="bench-chip" href={resolve('/benchmark/[name]', { name: slug(b.name) })}
-						>{b.display}</a
+						>{b.display}{#if b.version}<span class="bench-version">{b.version}</span>{/if}</a
 					>
 				{/each}
 			</div>
@@ -367,7 +372,7 @@
 				{#if task.meta.mainScore}
 					<div class="row">
 						<dt>Main metric</dt>
-						<dd><code>{task.meta.mainScore}</code></dd>
+						<dd title={task.meta.mainScore}>{fmtMetric(task.meta.mainScore)}</dd>
 					</div>
 				{/if}
 				<div class="row">

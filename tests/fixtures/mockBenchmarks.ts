@@ -179,8 +179,16 @@ const MTEB_DEU = makeBenchmark({ name: 'MTEB(deu, v1)' });
 const MTEB_FRA = makeBenchmark({ name: 'MTEB(fra, v1)' });
 
 const RTEB_BETA = makeBenchmark({ name: 'RTEB(beta)' });
-const RTEB_ENG = makeBenchmark({ name: 'RTEB(eng, beta)' });
+// Tasks RtebEng_6..8 are private (see `PRIVATE_TASKS` in mock-api.ts): the
+// /compare public vs. private plot needs a benchmark with both kinds.
+const RTEB_ENG = makeBenchmark({
+	name: 'RTEB(eng, beta)',
+	taskTypes: ['Retrieval'],
+	tasks: Array.from({ length: 8 }, (_, i) => `RtebEng_${i + 1}`)
+});
 const VIDORE_V3 = makeBenchmark({ name: 'ViDoRe(v3)' });
+// Featured on the home page.
+const VIDORE_V31 = makeBenchmark({ name: 'ViDoRe(v3.1)', modalities: ['text', 'image'] });
 const JINA_VDR = makeBenchmark({ name: 'JinaVDR' });
 const VIDORE_V1V2 = makeBenchmark({ name: 'ViDoRe(v1&v2)' });
 
@@ -306,6 +314,7 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		RTEB_BETA,
 		RTEB_ENG,
 		VIDORE_V3,
+		VIDORE_V31,
 		JINA_VDR,
 		VIDORE_V1V2,
 		RTEB_FIN,
@@ -365,7 +374,7 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 			{
 				name: 'Image',
 				open: true,
-				children: [VIDORE_V3, JINA_VDR, { name: 'Other', children: [VIDORE_V1V2] }]
+				children: [VIDORE_V31, VIDORE_V3, JINA_VDR, { name: 'Other', children: [VIDORE_V1V2] }]
 			},
 			{
 				name: 'Domain-Specific',

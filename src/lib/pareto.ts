@@ -1,11 +1,20 @@
 import type { SummaryRow } from '$lib/types';
 import { fmtParamsCompact, rowId } from '$lib/format';
 
+/** Reads the y value (higher is better) a frontier is computed over. */
+export type ScoreFn = (row: SummaryRow) => number | null | undefined;
+/** Reads the x value (lower is better) a frontier is computed over. */
+export type SizeFn = (row: SummaryRow) => number | null | undefined;
+
+const meanTaskOf: ScoreFn = (r) => r.meanTask;
+const activeParamsOf: SizeFn = (r) => r.activeParamsB;
+
 /**
- * Pareto frontier over (active parameters ↓, Mean (Task) ↑) — the same two
- * axes as the "Performance per Model Size" chart. A model is on the frontier
- * when no other model scores higher with the same or fewer active parameters,
- * or scores the same with fewer. Exact ties on both axes keep every tied row.
+ * Pareto frontier over (size ↓, score ↑). Defaults to active parameters and
+ * Mean (Task); the benchmark page passes the score picked in the table header.
+ * A model is on the frontier when no other model scores higher with the same
+ * or smaller size, or scores the same with a smaller one. Exact ties on both
+ * axes keep every tied row.
  *
  * Rows missing either value (proprietary models without a param count,
  * partial-coverage rows with a `null` mean) can't be placed, so they are
@@ -15,35 +24,53 @@ import { fmtParamsCompact, rowId } from '$lib/format';
  * so each experiment variant is placed on its own, not merged with the base
  * model that shares its `model.name`.
  */
-export function paretoFrontier(rows: readonly SummaryRow[]): Set<string> {
-	const eligible = rows.filter(isParetoEligible);
+export function paretoFrontier(
+	rows: readonly SummaryRow[],
+	score: ScoreFn = meanTaskOf,
+	size: SizeFn = activeParamsOf
+): Set<string> {
+	const eligible = placed(rows, score, size);
 	// Ascending size, best score first within a size, so the first row of each
 	// equal-size group carries that group's max.
-	eligible.sort((a, b) => a.activeParamsB - b.activeParamsB || b.meanTask - a.meanTask);
+	eligible.sort((a, b) => a.x - b.x || b.y - a.y);
 
 	const out = new Set<string>();
 	// Best score among strictly smaller models.
 	let bestSmaller = -Infinity;
 	let i = 0;
 	while (i < eligible.length) {
-		const size = eligible[i].activeParamsB;
-		const groupBest = eligible[i].meanTask;
-		for (; i < eligible.length && eligible[i].activeParamsB === size; i++) {
-			const r = eligible[i];
-			if (r.meanTask === groupBest && r.meanTask > bestSmaller) out.add(rowId(r));
+		const x = eligible[i].x;
+		const groupBest = eligible[i].y;
+		for (; i < eligible.length && eligible[i].x === x; i++) {
+			const p = eligible[i];
+			if (p.y === groupBest && p.y > bestSmaller) out.add(rowId(p.row));
 		}
 		bestSmaller = Math.max(bestSmaller, groupBest);
 	}
 	return out;
 }
 
-type EligibleRow = SummaryRow & { activeParamsB: number; meanTask: number };
+interface Placed {
+	row: SummaryRow;
+	x: number;
+	y: number;
+}
+
+function placed(rows: readonly SummaryRow[], score: ScoreFn, size: SizeFn): Placed[] {
+	const out: Placed[] = [];
+	for (const row of rows) {
+		const x = size(row);
+		const y = score(row);
+		if (x != null && y != null && Number.isFinite(x) && Number.isFinite(y)) out.push({ row, x, y });
+	}
+	return out;
+}
 
 /**
- * The size budgets (active parameters, in billions) for which a frontier
- * model is the best pick: from its own size up to — not including — the next
- * larger frontier model's size. `toB` is `null` for the largest, whose range
- * is open-ended. Equal-size frontier models share a range.
+ * The size budgets (in billions of parameters) for which a frontier model is
+ * the best pick: from its own size up to — not including — the next larger
+ * frontier model's size. `toB` is `null` for the largest, whose range is
+ * open-ended. Equal-size frontier models share a range.
  */
 export interface ParetoRange {
 	fromB: number;
@@ -53,14 +80,16 @@ export interface ParetoRange {
 /** `paretoFrontier`'s rows (by `rowId`), each with its `ParetoRange`. */
 export function paretoRanges(
 	rows: readonly SummaryRow[],
-	frontier: ReadonlySet<string>
+	frontier: ReadonlySet<string>,
+	size: SizeFn = activeParamsOf
 ): Map<string, ParetoRange> {
-	const onFrontier = rows.filter(isParetoEligible).filter((r) => frontier.has(rowId(r)));
-	const sizes = [...new Set(onFrontier.map((r) => r.activeParamsB))].sort((a, b) => a - b);
+	const onFrontier = rows.filter((r) => size(r) != null && frontier.has(rowId(r)));
+	const sizes = [...new Set(onFrontier.map((r) => size(r) as number))].sort((a, b) => a - b);
 	const out = new Map<string, ParetoRange>();
 	for (const r of onFrontier) {
-		const next = sizes[sizes.indexOf(r.activeParamsB) + 1];
-		out.set(rowId(r), { fromB: r.activeParamsB, toB: next ?? null });
+		const x = size(r) as number;
+		const next = sizes[sizes.indexOf(x) + 1];
+		out.set(rowId(r), { fromB: x, toB: next ?? null });
 	}
 	return out;
 }
@@ -77,19 +106,23 @@ export function fmtParetoRange(range: ParetoRange): string {
 	return range.toB == null ? `${from}+` : `${from}–${fmtActiveParams(range.toB)}`;
 }
 
-export function isParetoEligible(row: SummaryRow): row is EligibleRow {
-	return row.activeParamsB != null && row.meanTask != null;
+/** Whether the row has both values needed to place it on the frontier. */
+export function isParetoEligible(
+	row: SummaryRow,
+	score: ScoreFn = meanTaskOf,
+	size: SizeFn = activeParamsOf
+): boolean {
+	return size(row) != null && score(row) != null;
 }
 
 export type DatedRow = SummaryRow & {
-	meanTask: number;
 	model: SummaryRow['model'] & { releaseDate: string };
 };
 
-/** Rows with both a release date and a Mean (Task), oldest first. */
-export function datedRows(rows: readonly SummaryRow[]): DatedRow[] {
+/** Rows with both a release date and a score, oldest first. */
+export function datedRows(rows: readonly SummaryRow[], score: ScoreFn = meanTaskOf): DatedRow[] {
 	return rows
-		.filter((r): r is DatedRow => !!r.model.releaseDate && r.meanTask != null)
+		.filter((r): r is DatedRow => !!r.model.releaseDate && score(r) != null)
 		.sort(
 			(a, b) => new Date(a.model.releaseDate).getTime() - new Date(b.model.releaseDate).getTime()
 		);
@@ -97,16 +130,17 @@ export function datedRows(rows: readonly SummaryRow[]): DatedRow[] {
 
 /**
  * The over-time frontier's corners: models that beat every earlier release on
- * Mean (Task) — the time-axis counterpart of `paretoFrontier`. Takes
+ * the score — the time-axis counterpart of `paretoFrontier`. Takes
  * `datedRows` output (oldest first).
  */
-export function recordSetters(dated: readonly DatedRow[]): DatedRow[] {
+export function recordSetters(dated: readonly DatedRow[], score: ScoreFn = meanTaskOf): DatedRow[] {
 	const out: DatedRow[] = [];
 	let best = -Infinity;
 	for (const r of dated) {
-		if (r.meanTask > best) {
+		const v = score(r) as number;
+		if (v > best) {
 			out.push(r);
-			best = r.meanTask;
+			best = v;
 		}
 	}
 	return out;
@@ -115,8 +149,9 @@ export function recordSetters(dated: readonly DatedRow[]): DatedRow[] {
 /** `null` when the row lacks the size or score needed to place it. */
 export function paretoStatus(
 	row: SummaryRow,
-	frontier: ReadonlySet<string> | undefined
+	frontier: ReadonlySet<string> | undefined,
+	score: ScoreFn = meanTaskOf
 ): boolean | null {
-	if (!frontier || !isParetoEligible(row)) return null;
+	if (!frontier || !isParetoEligible(row, score)) return null;
 	return frontier.has(rowId(row));
 }

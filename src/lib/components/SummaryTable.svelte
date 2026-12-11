@@ -8,28 +8,16 @@
 	const INFO = {
 		...COLUMN_INFO,
 		rank: {
-			title: 'Rank (Borda)',
-			text: 'Rank is computed via the Borda count: each task votes for models by their relative performance. The model with the most votes across tasks gets the highest rank. Borda tends to reward consistent breadth over single peaks. It compares all models: model filters hide models without changing the order of the rest.'
+			title: 'Rank',
+			text: 'Models ranked by the score picked in the score column header (BT Score, Borda Count, Mean (Task) or Mean (TaskType)). Models without that score come last.'
 		},
 		model: {
 			title: 'Model',
-			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. score frontier of the current view: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
+			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. score frontier of the current view, for the score picked in the score column header: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
 		},
 		zeroShot: {
 			title: 'Zero-shot %',
 			text: "What portion of the benchmark a model has not been trained on. 100% means fully out-of-distribution; 50% means it was fine-tuned on half the tasks. '⚠️ NA' means we don't know."
-		},
-		meanTask: {
-			title: 'Mean (Task)',
-			text: "Naïve average of the model's scores across every task in the benchmark. Continuous, simple to read, but tasks with higher score variance pull the mean around."
-		},
-		meanSubset: {
-			title: 'Mean (Subset)',
-			text: "Average of the model's scores across every task and subset (e.g. language), each with the same weight."
-		},
-		meanTaskType: {
-			title: 'Mean (TaskType)',
-			text: 'Weighted average computed by first averaging per task category (Classification, Retrieval, …) and then averaging across categories. Rewards models that perform well in every category.'
 		},
 		meanPublic: {
 			title: 'Mean (Public)',
@@ -121,7 +109,6 @@
 </script>
 
 <script lang="ts">
-	import { primaryMetricLabel } from '$lib/ranking';
 	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import {
@@ -151,6 +138,15 @@
 	import HoverPortal from './HoverPortal.svelte';
 	import InfoDot from './InfoDot.svelte';
 	import MarkdownText from './MarkdownText.svelte';
+	import { score } from '$lib/stores/score.svelte';
+	import {
+		fmtScore,
+		isPartial,
+		scoreInfo as scoreInfoText,
+		scoreLabel,
+		scoreOf,
+		type ScoreKey
+	} from '$lib/score';
 
 	interface Props {
 		summary: BenchmarkSummary;
@@ -165,8 +161,23 @@
 		// models that can't encode one of them (e.g. a text-only model on a
 		// benchmark whose corpus is image+text).
 		benchmarkModalities?: string[];
+		// Score the table ranks by (from `?score=`), and the ones this benchmark
+		// offers — the score column header's options.
+		scoreKey: ScoreKey;
+		scoreOptions: readonly ScoreKey[];
 	}
-	let { summary, active = true, benchmarkModalities = undefined }: Props = $props();
+	let {
+		summary,
+		active = true,
+		benchmarkModalities = undefined,
+		scoreKey,
+		scoreOptions
+	}: Props = $props();
+	const scoreSelectId = $props.id();
+	let scoreInfo = $derived({
+		label: scoreLabel(scoreKey, summary),
+		info: scoreInfoText(scoreKey, summary)
+	});
 
 	type SortKey =
 		| 'rank'
@@ -174,8 +185,6 @@
 		| 'totalParams'
 		| 'openness'
 		| 'zeroShot'
-		| 'meanTask'
-		| 'meanTaskType'
 		| 'meanPublic'
 		| 'meanPrivate'
 		| `tt:${string}`
@@ -208,10 +217,6 @@
 				// -1 is the "unknown" sentinel; treat as missing so it sorts
 				// to the bottom regardless of direction.
 				return { v: row.zeroShotPct, missing: row.zeroShotPct === -1 };
-			case 'meanTask':
-				return { v: row.meanTask ?? 0, missing: row.meanTask == null };
-			case 'meanTaskType':
-				return { v: row.meanTaskType ?? 0, missing: row.meanTaskType == null };
 			case 'meanPublic': {
 				const v = publicMeansByRow.get(row) ?? null;
 				return { v: v ?? 0, missing: v == null };
@@ -363,59 +368,35 @@
 		}
 		return out;
 	});
-	// Walk rows once and produce all the per-column bests/worsts at once.
-	let meanStats = $derived.by(() => {
-		let bTask = -Infinity,
-			wTask = Infinity,
-			bType = -Infinity,
-			wType = Infinity;
-		let sawTask = false,
-			sawType = false;
+	// Shared axis for the score column's bars, spanning every row's score (and
+	// for BT its interval bounds). One axis for every row, so bars compare.
+	let scoreAxis = $derived.by(() => {
+		let lo = Infinity;
+		let hi = -Infinity;
 		for (const r of summary.rows) {
-			if (typeof r.meanTask === 'number') {
-				if (r.meanTask > bTask) bTask = r.meanTask;
-				if (r.meanTask < wTask) wTask = r.meanTask;
-				sawTask = true;
-			}
-			if (typeof r.meanTaskType === 'number') {
-				if (r.meanTaskType > bType) bType = r.meanTaskType;
-				if (r.meanTaskType < wType) wType = r.meanTaskType;
-				sawType = true;
-			}
+			const v = scoreOf(r, scoreKey);
+			if (v == null) continue;
+			lo = Math.min(lo, scoreKey === 'btScore' ? (r.btScoreLow ?? v) : v);
+			hi = Math.max(hi, scoreKey === 'btScore' ? (r.btScoreHigh ?? v) : v);
 		}
-		return {
-			bestMeanTask: sawTask ? bTask : 0,
-			worstMeanTask: sawTask ? wTask : 0,
-			bestMeanTaskType: sawType ? bType : 0,
-			worstMeanTaskType: sawType ? wType : 0
-		};
+		if (!Number.isFinite(lo)) return { lo: 0, hi: 1 };
+		const span = hi - lo || 1;
+		// Padded below so the lowest row still shows a stub of fill.
+		return { lo: lo - span * 0.1, hi: hi + span * 0.02 };
 	});
-	let bestMeanTask = $derived(meanStats.bestMeanTask);
-	let worstMeanTask = $derived(meanStats.worstMeanTask);
-	let bestMeanTaskType = $derived(meanStats.bestMeanTaskType);
-	let worstMeanTaskType = $derived(meanStats.worstMeanTaskType);
+	function axisPct(v: number): number {
+		const { lo, hi } = scoreAxis;
+		return Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
+	}
+	function scoreBarTitle(row: SummaryRow, v: number): string {
+		if (scoreKey !== 'btScore') return `${scoreInfo.label}: ${fmtScore(v, scoreKey)}`;
+		if (row.btScoreLow == null || row.btScoreHigh == null) return `BT Score ${Math.round(v)}`;
+		return `BT Score ${Math.round(v)}, 95% CI ${Math.round(row.btScoreLow)}–${Math.round(row.btScoreHigh)}`;
+	}
 	// Column visibility is declarative — `summary.aggregations` lists exactly
 	// which mean columns belong on this benchmark's leaderboard. Avoids
 	// inferring from the score data (which led to ViDoRe showing an empty
 	// Mean (TaskType) column it doesn't actually compute).
-	// HUME's primary metric is Mean (Subset), which `meanTask` then holds.
-	let showMeanTask = $derived(
-		(summary.aggregations?.includes('mean_task') ||
-			summary.aggregations?.includes('mean_subset')) ??
-			false
-	);
-	let meanTaskInfo = $derived(
-		summary.primaryMetric === 'mean_subset' ? INFO.meanSubset : INFO.meanTask
-	);
-	let rankInfo = $derived(
-		summary.sortBy?.length
-			? {
-					title: 'Rank',
-					text: `Models are ranked by ${primaryMetricLabel({ primaryMetric: summary.sortBy[0] })}. Model filters hide models without changing the order of the rest.`
-				}
-			: INFO.rank
-	);
-	let showMeanTaskType = $derived(summary.aggregations?.includes('mean_task_type') ?? false);
 	let showTaskTypes = $derived(summary.aggregations?.includes('task_types') ?? false);
 	let showPublicPrivate = $derived(summary.aggregations?.includes('public_private') ?? false);
 	// Gated on both the aggregation flag AND non-empty data — defends
@@ -613,8 +594,8 @@
 						scope="col"
 						class="sticky-left rank-head"
 						rowspan={cgRowspan}
-						data-tip-title={rankInfo.title}
-						data-tip={rankInfo.text}
+						data-tip-title={INFO.rank.title}
+						data-tip={INFO.rank.text}
 						onpointerenter={showTip}
 						onpointerleave={hideTip}
 						onfocusin={showTip}
@@ -623,7 +604,7 @@
 					>
 						<button class="sort-btn tbl-num" onclick={() => sort.click('rank')}>
 							<span>Rank</span>
-							<InfoDot ariaLabel="What is {rankInfo.title}?" />
+							<InfoDot ariaLabel="What is {INFO.rank.title}?" />
 							<span class="ind" class:on={sort.key === 'rank'}>{sort.icon('rank')}</span>
 						</button>
 					</th>
@@ -705,46 +686,32 @@
 							</button>
 						</th>
 					{/if}
-					{#if showMeanTask}
-						<th
-							class="tbl-num"
-							rowspan={cgRowspan}
-							data-tip-title={meanTaskInfo.title}
-							data-tip={meanTaskInfo.text}
-							onpointerenter={showTip}
-							onpointerleave={hideTip}
-							onfocusin={showTip}
-							onfocusout={hideTip}
-							aria-sort={sort.aria('meanTask')}
-						>
-							<button class="sort-btn tbl-num" onclick={() => sort.click('meanTask')}>
-								<span>{meanTaskInfo.title}</span>
-								<InfoDot ariaLabel="What is {meanTaskInfo.title}?" />
-								<span class="ind" class:on={sort.key === 'meanTask'}>{sort.icon('meanTask')}</span>
-							</button>
-						</th>
-					{/if}
-					{#if showMeanTaskType}
-						<th
-							class="tbl-num"
-							rowspan={cgRowspan}
-							data-tip-title={INFO.meanTaskType.title}
-							data-tip={INFO.meanTaskType.text}
-							onpointerenter={showTip}
-							onpointerleave={hideTip}
-							onfocusin={showTip}
-							onfocusout={hideTip}
-							aria-sort={sort.aria('meanTaskType')}
-						>
-							<button class="sort-btn tbl-num" onclick={() => sort.click('meanTaskType')}>
-								<span>Mean (TaskType)</span>
-								<InfoDot ariaLabel="What is {INFO.meanTaskType.title}?" />
-								<span class="ind" class:on={sort.key === 'meanTaskType'}
-									>{sort.icon('meanTaskType')}</span
-								>
-							</button>
-						</th>
-					{/if}
+					<th
+						scope="col"
+						class="score-head"
+						rowspan={cgRowspan}
+						data-tip-title={scoreInfo.label}
+						data-tip={scoreInfo.info}
+						onpointerenter={showTip}
+						onpointerleave={hideTip}
+						onfocusin={showTip}
+						onfocusout={hideTip}
+					>
+						<div class="score-head-inner">
+							<label class="sr-only" for={scoreSelectId}>Score to rank by</label>
+							<select
+								id={scoreSelectId}
+								class="score-picker score-select"
+								value={scoreKey}
+								onchange={(e) => (score.key = e.currentTarget.value as ScoreKey)}
+							>
+								{#each scoreOptions as key (key)}
+									<option value={key}>{scoreLabel(key, summary)}</option>
+								{/each}
+							</select>
+							<InfoDot ariaLabel="What is {scoreInfo.label}?" />
+						</div>
+					</th>
 					{#if showPublicPrivate}
 						<th
 							class="tbl-num"
@@ -856,11 +823,12 @@
 			<tbody>
 				{#each renderedRows as row (rowId(row))}
 					{@const rid = rowId(row)}
+					{@const sv = scoreOf(row, scoreKey)}
 					<tr class:pinned={pinnedModels.has(rid)}>
 						<td class="sticky-left">
 							<div class="rank-cell">
 								<PinButton name={rid} />
-								<span class="rank-pill">#{row.rank}</span>
+								<span class="rank-num">{row.rank}</span>
 							</div>
 						</td>
 						<th
@@ -915,22 +883,30 @@
 								{fmtZeroShot(row.zeroShotPct)}
 							</td>
 						{/if}
-						{#if showMeanTask}
-							<td
-								class="tbl-num {heat(row.meanTask, worstMeanTask, bestMeanTask)}"
-								class:tbl-best={row.meanTask === bestMeanTask}
-							>
-								{fmtPct(row.meanTask)}
-							</td>
-						{/if}
-						{#if showMeanTaskType}
-							<td
-								class="tbl-num {heat(row.meanTaskType, worstMeanTaskType, bestMeanTaskType)}"
-								class:tbl-best={row.meanTaskType === bestMeanTaskType}
-							>
-								{fmtPct(row.meanTaskType)}
-							</td>
-						{/if}
+						<td class="tbl-num score-cell">
+							<div class="score-cell-inner">
+								<span
+									class="score-value"
+									title={isPartial(row, scoreKey)
+										? 'Not evaluated on every task, so no score is shown (still ranked by it)'
+										: undefined}>{fmtScore(sv, scoreKey)}</span
+								>
+								{#if sv != null}
+									{@const lo = scoreKey === 'btScore' ? row.btScoreLow : null}
+									{@const hi = scoreKey === 'btScore' ? row.btScoreHigh : null}
+									<span class="score-bar" title={scoreBarTitle(row, sv)}>
+										<span class="score-fill" style:width="{axisPct(sv)}%"></span>
+										{#if lo != null && hi != null}
+											<span
+												class="score-ci"
+												style:left="{axisPct(lo)}%"
+												style:width="{axisPct(hi) - axisPct(lo)}%"
+											></span>
+										{/if}
+									</span>
+								{/if}
+							</div>
+						</td>
 						{#if showPublicPrivate}
 							{@const mp = publicMeansByRow.get(row) ?? null}
 							{@const mpr = privateMeansByRow.get(row) ?? null}
@@ -1210,5 +1186,49 @@
 			min-width: 160px;
 			max-width: 200px;
 		}
+	}
+	/* Score column: the header is the score picker; each cell is the number
+	   plus a square-cornered fill bar on one shared axis. BT Score adds its
+	   95% CI as a black whisker (line with end caps) over the bar. */
+	.score-head-inner {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 6px;
+		padding: 6px 12px;
+	}
+	.score-cell-inner {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+	}
+	.score-value {
+		min-width: 3.5em;
+	}
+	.score-bar {
+		position: relative;
+		flex: none;
+		width: 128px;
+		height: 10px;
+		border-radius: 2px;
+		background: var(--surface-muted);
+	}
+	.score-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		border-radius: 2px;
+		background: var(--heat);
+	}
+	/* Whisker: end caps as inline borders, the line as a centred 1.5px
+	   gradient stripe. */
+	.score-ci {
+		position: absolute;
+		top: 1px;
+		height: 8px;
+		min-width: 4px;
+		box-sizing: border-box;
+		border-inline: 1.5px solid var(--ink-strong);
+		background: linear-gradient(var(--ink-strong), var(--ink-strong)) center / 100% 1.5px no-repeat;
 	}
 </style>

@@ -87,11 +87,11 @@ test('benchmark alias route fetches summary with the canonical benchmark name', 
 
 test('a superseded benchmark points at its newer version', async ({ page }) => {
 	await page.goto('/benchmark/VisualBench-v1/');
-	const banner = page.getByRole('complementary', { name: 'Newer version available' });
-	await expect(banner).toBeVisible();
-	await banner.getByRole('link', { name: /VisualBench\(v2\)/ }).click();
+	const newer = page.getByRole('link', { name: /^Newer version: VisualBench\(v2\)/ });
+	await expect(newer).toBeVisible();
+	await newer.click();
 	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v2\/?$/);
 	await expect(page.getByRole('heading', { name: 'VisualBench(v2)' }).first()).toBeVisible();
 	// The current version carries no banner.
-	await expect(page.getByRole('complementary', { name: 'Newer version available' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: /^Newer version:/ })).toHaveCount(0);
 });

@@ -115,8 +115,8 @@ const _enrichedSummaries = new WeakSet<BenchmarkSummary>();
 function enrichSummary(s: BenchmarkSummary): BenchmarkSummary {
 	if (_enrichedSummaries.has(s)) return s;
 	for (const row of s.rows) fillOrgAndDisplay(row.model);
-	// Rows arrive in rank order, so the better-ranked duplicate is kept.
-	s.rows = dedupeRows(s.rows, rowId, s.benchmarkName);
+	// A stray duplicate row has few scores; keep the better-covered copy.
+	s.rows = dedupeRows(s.rows, rowId, s.benchmarkName, (r) => Object.keys(r.scoresByTask).length);
 	// Dedupe required: MTEB(cmn, v1) ships duplicate task names, which crash
 	// keyed `{#each}` blocks downstream.
 	s.taskTypes = [...new Set(s.taskTypes)].sort((a, b) => a.localeCompare(b));

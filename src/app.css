@@ -26,7 +26,9 @@
 	--text-dark: #ecedf2;
 	--text-muted-light: #56606b;
 	--text-muted-dark: #b7bdc8;
-	--text-subtle-light: #87909c;
+	/* #626b77: 4.5:1 or more on every light ground (surface, muted, hover rows); was
+	   #87909c at 3.2:1, below WCAG AA. The dark value already passes. */
+	--text-subtle-light: #626b77;
 	--text-subtle-dark: #8d96a4;
 	--ink-strong-light: #0e1116;
 	--ink-strong-dark: #f7f9fd;
@@ -107,7 +109,8 @@
 	--tint-orange: light-dark(#ffe6dc, #3a221b);
 	--tint-orange-fg: light-dark(#c0432e, #f0a890);
 	--tint-amber: light-dark(#fff1d4, #3a2d11);
-	--tint-amber-fg: light-dark(#a36100, #e9b86b);
+	/* #9c5d00: 4.7:1 on --tint-amber (WCAG AA for the small badge text). */
+	--tint-amber-fg: light-dark(#9c5d00, #e9b86b);
 	--tint-pink: light-dark(#ffdee9, #3a1f2c);
 	--tint-pink-fg: light-dark(#b41868, #f0a3c2);
 	--tint-azure: light-dark(#dceefc, #1a2a3d);
@@ -173,9 +176,26 @@ code {
 	font-size: 0.92em;
 }
 
-/* Small "follow our contributor guide" note that lives below the lead on
-   the /models, /tasks, and /benchmarks hero. Defined once here so the
-   three pages don't drift apart. */
+/* Version tag after a benchmark's display name (`benchmarkVersion`):
+   several versions share a name ("English" v1 / v2). Used on the benchmark
+   cards, the /benchmarks table, the home featured tiles and /compare. */
+.bench-version {
+	display: inline-block;
+	margin-left: 6px;
+	padding: 0 5px;
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.5;
+	color: var(--text-muted);
+	vertical-align: 2px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Intro note ("click a card…", contributor + submitting-results guides)
+   under the /models, /tasks, and /benchmarks heading. Defined once here so
+   the three pages don't drift apart. */
 .contribute-note {
 	margin: 8px 0 0;
 	font-size: 13px;
@@ -425,24 +445,6 @@ code {
 	color: var(--text-subtle);
 }
 
-/* Override `--icon-size`, `--icon-radius`, `--icon-bg`,
-   `--icon-font-size` per consumer. */
-.icon-tile {
-	width: var(--icon-size, 24px);
-	height: var(--icon-size, 24px);
-	flex-shrink: 0;
-	object-fit: contain;
-	background: var(--icon-bg, var(--surface-muted));
-	border-radius: var(--icon-radius, 4px);
-}
-.icon-tile-text {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	line-height: 1;
-	font-size: var(--icon-font-size, 18px);
-}
-
 /* Suppress the default `<details>` disclosure marker; pair with a
    custom summary affordance. */
 .details-flat > summary {
@@ -525,6 +527,39 @@ code {
 }
 .tip-portal-interactive {
 	pointer-events: auto;
+}
+
+/* Chart tooltip shell: above-right of the hovered point inside the chart's
+   positioned wrapper, flipped left / below near the edges. Shared by
+   ScatterChart (benchmark charts) and ChartTip (/compare charts). */
+.chart-tip {
+	position: absolute;
+	z-index: 3;
+	min-width: 180px;
+	max-width: 300px;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--tip-bg);
+	color: var(--tip-fg);
+	box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+	font-size: 12px;
+	line-height: 1.4;
+	transform: translate(12px, calc(-100% - 10px));
+}
+.chart-tip.flip-x {
+	transform: translate(calc(-100% - 12px), calc(-100% - 10px));
+}
+.chart-tip.below {
+	transform: translate(12px, 10px);
+}
+.chart-tip.flip-x.below {
+	transform: translate(calc(-100% - 12px), 10px);
+}
+.chart-tip > strong {
+	display: block;
+	font-size: 13px;
+	overflow-wrap: anywhere;
 }
 
 .input-text {
@@ -726,6 +761,26 @@ code {
 	font-family: inherit;
 	font-size: 12px;
 	color: var(--text);
+}
+/* Score / axis picker on /benchmark/[name]: the Summary table's score column
+   header and the chart tabs' Y / X axis selects. Emphasised (primary text)
+   because it changes what the whole view ranks by. */
+.score-picker {
+	font: inherit;
+	font-size: 13px;
+	font-weight: 650;
+	color: var(--primary-strong);
+	background: var(--surface);
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	/* Extra right padding keeps the native arrow off the border. */
+	padding: 4px 18px 4px 12px;
+	min-height: 32px;
+	cursor: pointer;
+}
+.score-picker:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 1px;
 }
 .dir-btn {
 	display: inline-flex;

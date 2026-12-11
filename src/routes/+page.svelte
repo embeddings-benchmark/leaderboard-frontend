@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import MenuSection from '$lib/components/MenuSection.svelte';
+	import SectionTile from '$lib/components/SectionTile.svelte';
 	import PrimaryLeaderTile from '$lib/components/PrimaryLeaderTile.svelte';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
 	import Sponsors from '$lib/components/Sponsors.svelte';
@@ -11,7 +11,7 @@
 
 <ShareMeta
 	title="Benchmark Overview"
-	description="MTEB Leaderboard home — primary General / Retrieval / English benchmark winners plus curated sections for language, modality, retrieval, and domain-specific evaluations."
+	description="MTEB Leaderboard home — featured Multilingual / Retrieval / English benchmark winners plus spotlights from the language, modality, retrieval, and domain-specific sections."
 />
 
 <main id="main-content" tabindex="-1" class="page">
@@ -57,10 +57,11 @@
 	<div class="sections">
 		{#await data.menu}
 			{#each [0, 1, 2, 3] as i (i)}
-				<div class="menu-skel" aria-busy="true" aria-label="Loading benchmark sections">
-					<div class="skel" style="width: 160px; height: 14px;"></div>
+				<div class="menu-skel panel" aria-busy="true" aria-label="Loading benchmark sections">
+					<div class="skel" style="width: 140px; height: 16px;"></div>
+					<div class="skel" style="width: 70%; height: 12px;"></div>
 					<div class="menu-skel-grid">
-						{#each [0, 1, 2] as r (r)}
+						{#each [0, 1] as r (r)}
 							<div class="skel menu-skel-card"></div>
 						{/each}
 					</div>
@@ -68,7 +69,7 @@
 			{/each}
 		{:then menu}
 			{#each menu as s (s.name)}
-				<MenuSection entry={s} />
+				<SectionTile entry={s} />
 			{/each}
 		{:catch}
 			<p class="load-error" role="status">
@@ -131,9 +132,13 @@
 		grid-template-columns: repeat(3, 1fr);
 		gap: 14px;
 	}
+	/* Section tiles, 2×2; an expanded tile grows taller in its column. */
 	.sections {
-		display: flex;
-		flex-direction: column;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 16px;
+		align-items: start;
+		margin-bottom: 28px;
 	}
 	.prim-skel {
 		display: flex;
@@ -159,17 +164,18 @@
 	.menu-skel {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-		padding: 18px 0;
+		gap: 10px;
+		padding: 20px 22px;
 	}
 	.menu-skel-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: 14px;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 10px;
+		margin-top: 8px;
 	}
 	.menu-skel-card {
-		height: 130px;
-		border-radius: 14px;
+		height: 150px;
+		border-radius: 10px;
 	}
 	.load-error {
 		grid-column: 1 / -1;
@@ -183,7 +189,8 @@
 	}
 
 	@media (max-width: 980px) {
-		.primary-grid {
+		.primary-grid,
+		.sections {
 			grid-template-columns: 1fr;
 		}
 	}

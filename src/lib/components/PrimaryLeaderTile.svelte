@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { Benchmark, BenchmarkLeaders } from '$lib/types';
-	import { apiUrl, experimentLabel, isIconUrl, slug, splitModelName } from '$lib/format';
+	import { benchmarkVersion, experimentLabel, slug, splitModelName } from '$lib/format';
 
 	type TintKey = 'multilingual' | 'retrieval' | 'english';
 
@@ -14,6 +14,7 @@
 		leaders: LeadersResult | undefined;
 	}
 	let { tintKey, label, benchmark, leaders }: Props = $props();
+	let version = $derived(benchmarkVersion(benchmark.name, benchmark.displayName));
 	let leadersErrored = $derived(leaders !== undefined && 'error' in leaders);
 	let leadersData = $derived<BenchmarkLeaders | undefined>(
 		leaders !== undefined && !('error' in leaders) ? leaders : undefined
@@ -43,25 +44,9 @@
 >
 	<header class="prim-head">
 		<div class="prim-title">
-			{#if benchmark.icon}
-				{#if isIconUrl(benchmark.icon)}
-					<img
-						class="prim-icon icon-tile"
-						src={apiUrl(benchmark.icon)}
-						alt=""
-						width="22"
-						height="22"
-						loading="lazy"
-						decoding="async"
-						fetchpriority="low"
-						crossorigin="anonymous"
-					/>
-				{:else}
-					<span class="prim-icon icon-tile icon-tile-text" aria-hidden="true">{benchmark.icon}</span
-					>
-				{/if}
-			{/if}
-			<span class="prim-title-text">{benchmark.displayName}</span>
+			<span class="prim-title-text"
+				>{benchmark.displayName}{#if version}<span class="bench-version">{version}</span>{/if}</span
+			>
 		</div>
 		<span class="prim-chip">{label}</span>
 	</header>
@@ -143,15 +128,6 @@
 		font-size: 17px;
 		font-weight: 700;
 		color: var(--ink-strong);
-	}
-	.prim-icon {
-		--icon-size: 22px;
-		--icon-bg: color-mix(in srgb, var(--surface) 60%, var(--tint));
-	}
-	/* Emoji glyph variant — clear the tinted backdrop so the glyph
-	   reads cleanly. */
-	.prim-icon.icon-tile-text {
-		background: transparent;
 	}
 	.prim-title-text {
 		min-width: 0;

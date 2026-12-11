@@ -184,12 +184,13 @@
 	}
 	/* Same 22px height as the CopyableId pill it sits beside. */
 	.cite-btn {
+		box-sizing: border-box;
 		height: 22px;
 		padding: 0 8px;
 		gap: 4px;
 		font-weight: 500;
+		line-height: 1;
 		color: var(--text-muted);
-		border-radius: 4px;
 	}
 	.cite-btn:hover,
 	.copy:hover {

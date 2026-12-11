@@ -90,6 +90,32 @@ function bordaPoints(
 	return points;
 }
 
+/** What Borda counts: every (task, subset) cell for HUME, else every task. */
+function bordaColumns(
+	summary: BenchmarkSummary,
+	tasks: readonly string[]
+): ((row: SummaryRow) => number | undefined)[] {
+	const subsetsByTask = summary.subsetsByTask;
+	if (!subsetsByTask) return tasks.map((t) => (row: SummaryRow) => row.scoresByTask[t]);
+	return tasks.flatMap((task) =>
+		(subsetsByTask[task] ?? []).map(
+			(subset) => (row: SummaryRow) => row.scoresBySubset?.[task]?.[subset]
+		)
+	);
+}
+
+/**
+ * Borda points of every row scored on one of `tasks`, counted over all of
+ * them as `rankRows` does: the Borda Count score the table can show.
+ */
+export function bordaCount(
+	summary: BenchmarkSummary,
+	tasks: readonly string[]
+): Map<SummaryRow, number> {
+	const rows = summary.rows.filter((r) => tasks.some((t) => Number.isFinite(r.scoresByTask[t])));
+	return bordaPoints(rows, bordaColumns(summary, tasks));
+}
+
 /** Missing values last, otherwise highest first. */
 function compareDesc(a: number | null, b: number | null): number {
 	if (a === null || b === null) return Number(a === null) - Number(b === null);
@@ -154,16 +180,7 @@ export function rankRows(summary: BenchmarkSummary, tasks: readonly string[]): R
 		return scored.map((s, i) => ({ ...s, rank: i + 1 }));
 	}
 
-	const points = bordaPoints(
-		rows,
-		subsetsByTask
-			? cells.map(
-					({ task, subset }) =>
-						(row: SummaryRow) =>
-							row.scoresBySubset?.[task]?.[subset]
-				)
-			: tasks.map((t) => (row: SummaryRow) => row.scoresByTask[t])
-	);
+	const points = bordaPoints(rows, bordaColumns(summary, tasks));
 	const pointsOf = (s: { row: SummaryRow }) => points.get(s.row)!;
 	scored.sort(
 		(a, b) => pointsOf(b) - pointsOf(a) || compareDesc(a.metrics.mean_task, b.metrics.mean_task)

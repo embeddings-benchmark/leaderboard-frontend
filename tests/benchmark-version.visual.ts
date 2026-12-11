@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const) {
 		});
 
 		test('newer-version banner', async ({ page }) => {
-			const banner = page.getByRole('complementary', { name: 'Newer version available' });
+			const banner = page.getByRole('link', { name: /^Newer version:/ });
 			await expect(banner).toHaveScreenshot(`newer-banner-${theme}.png`);
 		});
 

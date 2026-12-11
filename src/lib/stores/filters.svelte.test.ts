@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BenchmarkSummary, CustomGrouping, ModelMeta, SummaryRow, TaskMeta } from '$lib/types';
-import { applyFilters, filters } from './filters.svelte';
+import { scoreOf } from '$lib/score';
+import { applyFilters, filters, inParamRange } from './filters.svelte';
 
 // ---------------------------------------------------------------------------
 // Fixture builders. Kept tiny so each test reads top-to-bottom: build a
@@ -416,5 +417,97 @@ describe('applyFilters: Pareto frontier', () => {
 		const out = applyFilters(fixtureSummary());
 		expect(out.rows.map((r) => r.model.name)).toEqual(['org/A']);
 		expect([...out.paretoModels!]).toEqual(['org/B']);
+	});
+});
+
+describe('applyFilters: score picked in the table header', () => {
+	// Per-task Borda points (models beaten): T1 A3 D2 B1 C0, T2 B3 C2 D1 A0,
+	// T3 B3 A2 C1 D0 → B 7, A 5, C 3, D 3.
+	it('attaches Borda points to every row in the full view', () => {
+		const out = applyFilters(fixtureSummary());
+		const pts = Object.fromEntries(out.rows.map((r) => [r.model.name, r.bordaPoints]));
+		expect(pts).toEqual({ 'org/A': 5, 'org/B': 7, 'org/C': 3, 'org/D': 3 });
+	});
+
+	function withBt(bt: Record<string, number | null>): BenchmarkSummary {
+		const s = fixtureSummary();
+		return { ...s, rows: s.rows.map((r) => ({ ...r, btScore: bt[r.model.name] })) };
+	}
+
+	it('re-ranks by the picked score, rows without one last', () => {
+		const s = withBt({ 'org/A': 1100, 'org/B': 1000, 'org/C': null, 'org/D': 1050 });
+		const out = applyFilters(s, 'btScore');
+		expect(out.rows.map((r) => [r.model.name, r.rank])).toEqual([
+			['org/A', 1],
+			['org/D', 2],
+			['org/B', 3],
+			['org/C', 4]
+		]);
+	});
+
+	it('computes the Pareto tag over the picked score', () => {
+		// Every fixture model has 1B active params, so the frontier is the top score.
+		const s = withBt({ 'org/A': 1100, 'org/B': 1000, 'org/C': 900, 'org/D': 1050 });
+		expect([...applyFilters(s, 'btScore').paretoModels!]).toEqual(['org/A']);
+		expect([...applyFilters(s, 'borda').paretoModels!]).toEqual(['org/B']);
+	});
+
+	it('keeps BT scores from the API when filters narrow the tasks', () => {
+		const s = withBt({ 'org/A': 1100, 'org/B': 1000, 'org/C': 900, 'org/D': 1050 });
+		filters.setAll('tasks', ['T2'], true);
+		const out = applyFilters(s, 'btScore');
+		expect(out.rows.map((r) => r.btScore)).toEqual([1100, 1050, 1000, 900]);
+	});
+
+	it('shows no BT / Borda score for partially evaluated rows, but still ranks them', () => {
+		// D has no T3 result (the API leaves its means null).
+		const base = withBt({ 'org/A': 1100, 'org/B': 1000, 'org/C': 900, 'org/D': 1200 });
+		const s = {
+			...base,
+			rows: base.rows.map((r) =>
+				r.model.name === 'org/D'
+					? {
+							...r,
+							scoresByTask: { T1: 0.8, T2: 0.6 },
+							meanTask: null,
+							meanTaskType: null
+						}
+					: r
+			)
+		};
+		const out = applyFilters(s, 'btScore');
+		const d = out.rows.find((r) => r.model.name === 'org/D')!;
+		expect(d.rank).toBe(1);
+		expect(scoreOf(d, 'btScore')).toBeNull();
+		expect(scoreOf(d, 'borda')).toBeNull();
+		// Not on the Pareto frontier: it has no score to place it by.
+		expect([...out.paretoModels!]).toEqual(['org/A']);
+
+		// Narrowed to tasks D did run: its Borda counts again, BT (fitted on the
+		// whole benchmark) stays hidden.
+		filters.setAll('tasks', ['T1', 'T2'], true);
+		const narrowed = applyFilters(s, 'btScore').rows.find((r) => r.model.name === 'org/D')!;
+		expect(scoreOf(narrowed, 'borda')).not.toBeNull();
+		expect(scoreOf(narrowed, 'btScore')).toBeNull();
+	});
+
+	it('keeps ranks under a name search', () => {
+		const s = withBt({ 'org/A': 1000, 'org/B': 1100, 'org/C': 900, 'org/D': 1050 });
+		filters.nameQuery = 'org/a';
+		const out = applyFilters(s, 'btScore');
+		expect(out.rows.map((r) => [r.model.name, r.rank])).toEqual([['org/A', 3]]);
+		expect([...out.paretoModels!]).toEqual(['org/B']);
+	});
+});
+
+describe('inParamRange', () => {
+	it.each([
+		[0.5, 100, 1000, true], // 500M in 100M–1B
+		[0.05, 100, 1000, false],
+		[2, 100, 1000, false],
+		[null, 1, 1_000_000, false], // unsized never passes an active range
+		[0, 1, 1_000_000, false]
+	])('%s B in [%s, %s] M → %s', (b, lo, hi, expected) => {
+		expect(inParamRange(b, lo, hi)).toBe(expected);
 	});
 });

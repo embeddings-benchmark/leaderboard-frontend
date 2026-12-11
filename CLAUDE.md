@@ -15,8 +15,10 @@ make check            # svelte-kit sync && svelte-check
 make lint             # prettier --check . && eslint .
 make format           # prettier --write .
 make test             # build + Playwright e2e
-make kill-ports       # free 5173/5174/4173
+make kill-ports       # free 5173/5174/4173/8787 — the ONLY way to stop dev/preview/mock servers
 ```
+
+**Stopping servers: always use `make kill-ports`.** Never run `lsof -ti :PORT | xargs kill` (or `pkill`/`kill` on a port) yourself — without `-sTCP:LISTEN` it also matches browser tabs connected to the port and kills the user's browser. Prefer starting servers in the background and stopping them with `make kill-ports`.
 
 Single test: `npx playwright test tests/tab-switch.e2e.ts`. Playwright `reuseExistingServer: true` so iterating against a running preview works.
 
@@ -33,16 +35,20 @@ Read via `$env/static/public` (build-time inlined):
 
 `/explorer` prefix is gone — every route is at the site root.
 
-| Route                           | Purpose                                                                            |
-| ------------------------------- | ---------------------------------------------------------------------------------- |
-| `/`                             | Three featured `PrimaryLeaderTile`s + `MenuSection`s                               |
-| `/benchmarks`                   | Catalog + sidebar filters (Modality / Task type / Domain)                          |
-| `/benchmark/[name]`             | Hero + tabs (Summary / Perf×Size / Perf×Time / Per task / Per language / Info)     |
-| `/models` + `/models/[...name]` | Index + detail. Rest-param accepts `org/name` (validated by `params/modelName.ts`) |
-| `/tasks` + `/tasks/[name]`      | Index + detail, sidebar mirrors `/benchmarks`                                      |
-| `/compare`                      | Up to 4 models side-by-side with radar                                             |
+| Route                           | Purpose                                                                             |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `/`                             | Three featured `PrimaryLeaderTile`s + a 2×2 of `SectionTile`s (two spotlights each) |
+| `/benchmarks`                   | Catalog + sidebar filters (Modality / Task type / Domain)                           |
+| `/benchmark/[name]`             | Hero + tabs (Summary / Perf×Size / Perf×Time / Per task / Per language / Info)      |
+| `/models` + `/models/[...name]` | Index + detail. Rest-param accepts `org/name` (validated by `params/modelName.ts`)  |
+| `/tasks` + `/tasks/[name]`      | Index + detail, sidebar mirrors `/benchmarks`                                       |
+| `/compare`                      | Up to 4 models, read like a model release (see **Compare** below)                   |
 
 **URL slugs:** detail routes use readable slugs (`MTEB(eng, v2)` → `/benchmark/MTEB-eng-v2`) from `slug()` / `modelPath()` in `format.ts`; always build entity links through them. Slugs are lossy, so loaders map them back via the prerendered `/slugs/{kind}.json` index (`loadSlugIndex` + `resolveSlugParam`); the build fails on a slug collision. Old raw-name URLs still prerender (for link previews) and redirect to the slug in the browser, keeping the query string.
+
+**Home spotlights:** each `SectionTile` shows two random benchmarks of its menu section (description, model / task counts, modalities, all from the menu payload, so no scores are fetched). The random pick lands after mount (fade-in), so hydration matches the prerendered HTML.
+
+**Benchmark names:** several versions share a display name ("English" is `MTEB(eng, v1)` and `MTEB(eng, v2)`), so cards, tiles and the catalog table add a `.bench-version` tag from `benchmarkVersion()`; prose (newer-version note / banner) uses `benchmarkLabel()` ("English v2"). Don't show the exact name outside the benchmark hero. Benchmark icons from the API are not rendered.
 
 Components live under `src/lib/components/` — read them before adding new ones. Shared toolbar widgets (`SearchInput`, `SortDirIcon`, `DownloadButton`, `SortHeader`) and floating actions (`ShareUrlButton` bottom-right, `ScrollToTopButton` bottom-left) appear on every overview / detail page.
 
@@ -98,7 +104,20 @@ Default shape: typed `+page.ts` loader that **streams** data via unresolved prom
 
 ## Charts
 
-`src/lib/components/PlotlyChart.svelte` is the only Plotly import site, via `await import('plotly.js-dist-min')` in `onMount` — keeps Plotly out of SSR and initial JS. Figure specs in `src/lib/charts/figures.ts` return `{ data, layout }` without colors. Theme handling is in the wrapper: resolve `--ink-strong` / `--text` / `--border` / `--surface` via a probe element (`getPropertyValue` returns the unresolved `light-dark()` expression), and re-render on `MutationObserver(data-theme)` + `prefers-color-scheme` change.
+The benchmark page's Perf×Size / Perf×Time tabs are hand-drawn SVG: `figures.ts` (`performanceSizePlot` / `performanceOverTimePlot`) returns a library-free `ScatterSpec` (points, step frontier, reference line), drawn by `ScatterChart.svelte` inside `FrontierChart.svelte` (side panel ↔ chart hover sync, click a point → pin it; tooltip links the model page). Scales/ticks live in `charts/scale.ts`. Colours are plain `var(--token)`s, so light/dark needs no wiring.
+
+All charts are hand-drawn SVG; there is no chart library.
+
+**Compare.** `/compare` is built from `$lib/compare.ts` (pure, unit-tested) and plain SVG/CSS:
+
+- **Defaults.** `DEFAULT_MODELS` were picked from the live results for coverage; if the catalog lacks them (mocks), the page falls back to the top 2 of `DEFAULT_FOCUS`.
+- **Across benchmarks.** `DotRows.svelte` draws one lane per model, with the BT score, its 95% interval and a zero-shot side column. One plot: modality groups first, then domains and retrieval skills (`groupBenchmarks` per section; `sectionOf` places added benchmarks by modality), each group tagged with its kind. A model without a score gets a note in its own lane ("not evaluated" / "can't encode images"); an unknown zero-shot share is a muted `?`.
+- **Public vs. private tasks.** Any current benchmark with both public and private tasks (`hasHeldOutSplit`, private flags from the `/tasks` catalog and loaded summaries; default `HELD_OUT_BENCHMARK`, else the first such benchmark; `?heldout=`). Means come from per-task scores (`publicPrivateMeans`), and the check is a least-squares fit of public on held-out over all models (`heldOutFit`), not a difference: the two task sets aren't on one scale.
+- **Long context.** Score by context length from LongEmbed's needle / passkey splits (`test_256` … `test_32768`, via `/tasks/{name}/scores`), with a star at each model's max tokens (`contextCurves`, `ContextLengthChart.svelte`). Task types are a radar (`RadarChart.svelte`, radius from the lowest score shown).
+- **Languages.** Ranked against the field per language (`languageExtremes`), not by raw score, which mostly tracks how hard a language is.
+- **Selected tasks.** Scores come from `/tasks/{name}/scores` (the task's full score, as on its page), so the picker offers the whole task catalog. The ⚠ also counts a loaded benchmark's `trainedOnTasks`, which flags related datasets the task endpoint doesn't. Task names open `TaskHoverPortal` (shared with `PerTaskTab`).
+- **Tooltips + a11y.** Chart hovers use `ChartTip` (the `.chart-tip` shell in `app.css`, shared with `ScatterChart`). Each `DotRows` row is one tab stop (`role="img"`, its label reads every model); the radar and long-context charts are `role="slider"` over their spokes / lengths with an `aria-valuetext` readout, plus a visually hidden table. The tasks / details grids are ARIA tables whose rows are `display: contents`. `tests/compare-sections.e2e.ts` runs axe on the page.
+- **URL.** `?model=`, `?benchmark=` and `?task=` are written only once edited; `?focus=` (languages), `?types=` (task types) and `?heldout=` only when not the default.
 
 ## Theme + style system
 
@@ -121,6 +140,10 @@ Overview cards (`/`, `/benchmarks`, `/tasks`, `/models`) share the **accent-rail
 - Hover: `translateY(-1px)`, border tinted by `--card-accent`, `.title` color → `--card-accent`.
 
 Sticky toolbars dock at `top: var(--header-offset, 56px)`, `z-index: 5`, `backdrop-filter: blur(14px) saturate(140%)`. `/benchmark/[name]`'s toolbar is **not** sticky — would collide with `SummaryTable`'s sticky thead.
+
+Inside it, each block ("Model filters", "Benchmark filters") shows its most used filters and folds the rest behind "N more filters"; the fold opens by itself while a folded filter is in use, and `/models` (`flatModel`) never folds. Size sliders (`RangeSlider`) move locally and commit to the store on a 150 ms debounce / release, since each commit re-ranks the tables.
+
+`FilterSidebar` starts folded to a labelled rail (`--sidebar-rail-width`; a floating button under 640px). Opening it sticks for the session (`sessionStorage['filters-open']`); e2e files that use the sidebar call `startWithFiltersOpen(page)` from `tests/filters.ts` in a `beforeEach`.
 
 ## Tooltip portal pattern
 
@@ -156,6 +179,9 @@ Types in `src/lib/types.ts` match FastAPI schemas one-to-one (pydantic camelCase
 - `ModelMeta`: `name`, `displayName`, `org`, `modelType`, params, embedding dim, max tokens, zero-shot %, `modalities`. Display is `org/displayName`; search matches all three.
 - Benchmark: `taskTypes`, `tasks`, `languages`, `domains`, `modalities`, `numModels`.
 - `TaskMeta`: `type`, `simplifiedType`, `languages`, `domains`, `modalities`, `description`, dataset metadata, `numModels`.
+- `TaskMeta.mainScore` is mteb's raw metric key (`ndcg_at_10`); always display it through `fmtMetric()` (`$lib/metric.ts`). `metric.test.ts` checks the live catalog (when `PUBLIC_API_URL` is set, as in CI) against a reviewed table, so a new metric fails the test until its label is checked and added.
+- `SummaryRow.btScore` / `btScoreLow` / `btScoreHigh`: Bradley-Terry score ("BT Score", Elo-like scale centered on 1000) with 95% bootstrap interval, computed by the API over the full benchmark (`mteb/benchmarks/_bradley_terry.py`). Deliberately **not** refitted client-side: sidebar filters keep the API values. Explainer lives in `BtScoreExplainer.svelte` (Task information tab).
+- **Picked score** (`$lib/score.ts`, store `stores/score.svelte.ts`, `?score=`, default BT): BT Score / Borda Count / Mean (Task) / Mean (TaskType), chosen in the Summary table's score column header (a `<select>`; `stickyHead` mirrors selects into its clone) and the chart tabs' Y axis. `applyFilters(summary, scoreKey)` attaches `bordaPoints` to every row, re-ranks by the picked score _before_ the name search, and computes the Pareto tag over (active params, picked score). Perf×Size's x axis (`?x=total`) switches active/total params; its plotted frontier follows that axis, the table tag stays on active params.
 - Summary: adds `tasksMeta: TaskMeta[]` and per-row `trainedOnTasks: string[]` (drives ⚠️ warning in `PerTaskTab`).
 
 ## Accessibility

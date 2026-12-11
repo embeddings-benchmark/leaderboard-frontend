@@ -10,6 +10,13 @@
 body:has(.sidebar:not(.collapsed)) {
 	--sidebar-active-width: min(340px, 100dvw);
 }
+/* Folded: a slim labelled rail stays in flow at the right edge. */
+body:has(.sidebar.collapsed) {
+	--sidebar-active-width: var(--sidebar-rail-width);
+}
+:root {
+	--sidebar-rail-width: 40px;
+}
 
 .sidebar {
 	/* Single `width` transition (Firefox refuses to interpolate
@@ -32,8 +39,11 @@ body:has(.sidebar:not(.collapsed)) {
 		border-inline-start-width 0.22s ease;
 }
 .sidebar.collapsed {
-	width: 0;
-	border-inline-start-width: 0;
+	width: var(--sidebar-rail-width);
+}
+.sidebar.no-anim,
+.sidebar.no-anim .sidebar-toggle {
+	transition: none;
 }
 
 .sidebar-toggle {
@@ -62,23 +72,30 @@ body:has(.sidebar:not(.collapsed)) {
 		background 0.12s,
 		color 0.12s;
 }
+/* The whole rail is the toggle: filter icon over a vertical "Filters". */
 .sidebar.collapsed .sidebar-toggle {
-	/* `fixed` escapes flow — `relative + translateX(-100%)` left a
-	   layout box past the viewport's right edge (Firefox → horizontal
-	   scrollbar). Top offset clears the bar + sticky table-head. */
-	position: fixed;
-	top: calc(2 * var(--header-height));
-	right: 8px;
-	width: 38px;
-	height: 38px;
-	margin: 0;
-	padding: 0;
-	justify-content: center;
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	background: var(--surface);
-	box-shadow: var(--shadow-sm);
-	z-index: 11;
+	flex-direction: column;
+	justify-content: flex-start;
+	gap: 10px;
+	height: 100%;
+	padding: 14px 0;
+	border-bottom: none;
+	color: var(--primary-strong);
+	font-size: 12px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.sidebar.collapsed .sidebar-toggle span {
+	writing-mode: vertical-rl;
+}
+.sidebar.collapsed .sidebar-toggle:hover {
+	color: var(--primary-strong);
+	background: color-mix(in srgb, var(--primary-soft) 60%, var(--surface));
+}
+.sidebar-toggle:hover {
+	color: var(--primary-strong);
+	background: color-mix(in srgb, var(--primary-soft) 60%, var(--surface));
+	border-color: var(--primary);
 }
 .sidebar-toggle:hover {
 	color: var(--text);
@@ -328,10 +345,34 @@ body:has(.sidebar:not(.collapsed)) {
 	}
 	.sidebar.collapsed {
 		width: 0;
+		border-inline-start-width: 0;
 		box-shadow: none;
 	}
+	/* No room for a rail: a floating "Filters" button instead. `fixed`
+	   escapes the zero-width drawer. */
 	.sidebar.collapsed .sidebar-toggle {
+		position: fixed;
+		top: calc(var(--header-height) + 10px);
+		right: 10px;
+		flex-direction: row;
+		gap: 6px;
+		width: auto;
+		height: 36px;
+		padding: 0 14px 0 12px;
+		border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+		border-radius: 8px;
+		background: var(--surface);
+		box-shadow: var(--shadow-sm);
+		letter-spacing: 0;
+		text-transform: none;
+		font-size: 13px;
 		z-index: 31;
+	}
+	.sidebar.collapsed .sidebar-toggle span {
+		writing-mode: horizontal-tb;
+	}
+	body:has(.sidebar.collapsed) {
+		--sidebar-active-width: 0px;
 	}
 	.pill {
 		padding: 8px 14px;

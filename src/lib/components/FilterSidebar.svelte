@@ -1,6 +1,7 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import ChevronLeft from 'lucide-svelte/icons/chevron-left';
+	import ListFilter from 'lucide-svelte/icons/list-filter';
 	import FilterContent from './FilterContent.svelte';
 
 	interface Props {
@@ -32,27 +33,45 @@
 		children
 	}: Props = $props();
 
-	// Collapsed on narrow viewports; SSR stays expanded until hydration.
-	let collapsed = $state(
-		typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches
-	);
+	// Folded by default so the content gets the full width; the folded
+	// toggle is a labelled "Filters" button. Opening it sticks for the browser
+	// session (every page with filters), read after hydration because the
+	// prerendered HTML is always folded.
+	const OPEN_KEY = 'filters-open';
+	let collapsed = $state(true);
+	let animate = $state(false);
+	onMount(() => {
+		try {
+			collapsed = sessionStorage.getItem(OPEN_KEY) !== '1';
+		} catch {
+			// Storage blocked: stay folded.
+		}
+		// Restoring the open state shouldn't play the slide-in.
+		requestAnimationFrame(() => (animate = true));
+	});
+	function toggle() {
+		collapsed = !collapsed;
+		try {
+			sessionStorage.setItem(OPEN_KEY, collapsed ? '0' : '1');
+		} catch {
+			// Storage blocked: the choice just doesn't persist.
+		}
+	}
 </script>
 
-<aside class="sidebar" class:collapsed aria-label="Filters">
+<aside class="sidebar" class:collapsed class:no-anim={!animate} aria-label="Filters">
 	<button
 		type="button"
 		class="sidebar-toggle"
-		onclick={() => (collapsed = !collapsed)}
+		onclick={toggle}
 		aria-expanded={!collapsed}
-		title={collapsed ? 'Expand filters' : 'Collapse filters'}
+		title={collapsed ? 'Show filters' : 'Hide filters'}
 	>
-		<ChevronLeft
-			class="chev {!collapsed ? 'open' : ''}"
-			size={16}
-			strokeWidth={2.4}
-			aria-hidden="true"
-		/>
-		{#if !collapsed}
+		{#if collapsed}
+			<ListFilter size={16} strokeWidth={2.2} aria-hidden="true" />
+			<span>Filters</span>
+		{:else}
+			<ChevronLeft class="chev open" size={16} strokeWidth={2.4} aria-hidden="true" />
 			<span class="toggle-label">Filters</span>
 		{/if}
 	</button>
