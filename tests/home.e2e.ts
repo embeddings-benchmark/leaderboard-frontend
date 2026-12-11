@@ -43,9 +43,9 @@ test('top nav links route to the matching index pages', async ({ page }) => {
 	await expect(page).toHaveURL(/\/(?:\?.*)?$/);
 });
 
-test('home page features MTEB(Multilingual, v2.1)', async ({ page }) => {
+test('home page features MTEB(Multilingual, v2.2)', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.locator('a[href$="/benchmark/MTEB-Multilingual-v2.1"]').first()).toBeVisible({
+	await expect(page.locator('a[href$="/benchmark/MTEB-Multilingual-v2.2"]').first()).toBeVisible({
 		timeout: 10_000
 	});
 });

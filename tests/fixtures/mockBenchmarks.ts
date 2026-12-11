@@ -127,6 +127,13 @@ const MTEB_MULTILINGUAL_V2 = makeBenchmark({
 }`
 });
 
+// Featured on the home page (General).
+const MTEB_MULTILINGUAL_V22: Benchmark = {
+	...MTEB_MULTILINGUAL_V2,
+	name: 'MTEB(Multilingual, v2.2)',
+	displayName: 'MTEB(Multilingual, v2.2)'
+};
+
 const MTEB_ENG_V2 = makeBenchmark({
 	name: 'MTEB(eng, v2)',
 	displayName: 'MTEB(eng, v2)',
@@ -292,6 +299,7 @@ const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
 export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 	[
 		MTEB_MULTILINGUAL_V2,
+		MTEB_MULTILINGUAL_V22,
 		MTEB_ENG_V2,
 		HUME_V1,
 		MIEB_MULTILINGUAL,
@@ -341,6 +349,7 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 		open: true,
 		children: [
 			MTEB_MULTILINGUAL_V2,
+			MTEB_MULTILINGUAL_V22,
 			MTEB_ENG_V2,
 			HUME_V1,
 			{

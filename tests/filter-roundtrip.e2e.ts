@@ -28,6 +28,10 @@ function sidebarCheckbox(page: Page, label: string): Locator {
 		.locator('input[type=checkbox]');
 }
 async function togglePill(locator: Locator) {
+	// Centre it first: scrolled only to the viewport's edge, a pill can sit
+	// under the floating share / scroll-to-top buttons, which then take the
+	// forced click.
+	await locator.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 	await locator.click({ force: true });
 }
 
