@@ -16,6 +16,8 @@ function createScoreState() {
 	const s = params.get('score');
 	let key = $state<ScoreKey>(isScoreKey(s) ? s : DEFAULT_SCORE);
 	let sizeAxis = $state<SizeAxis>(params.get('x') === 'total' ? 'total' : 'active');
+	// The charts' 95% interval whiskers (Elo only), `?ci=1`.
+	let showCi = $state(params.get('ci') === '1');
 
 	return {
 		get key() {
@@ -31,6 +33,13 @@ function createScoreState() {
 		set sizeAxis(v: SizeAxis) {
 			sizeAxis = v;
 			untrack(() => updateUrl({ x: v === 'active' ? null : v }));
+		},
+		get showCi() {
+			return showCi;
+		},
+		set showCi(v: boolean) {
+			showCi = v;
+			untrack(() => updateUrl({ ci: v ? '1' : null }));
 		}
 	};
 }

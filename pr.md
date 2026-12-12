@@ -8,22 +8,16 @@
 [x] 7) Yes, now it is a dropdown, but not in the column header, I think it is a lot better
 [ ] 8) Yes added a toggle-able 95% confidence interval 
 
-2.1) Agree converted
-2.2) agree, I now use:
-2.3)  agree
-2.4) I have changed it to a sideways version with consistent hight
-2.5) agree
+[ ] 2.x) Generally agree, fixed across - instead of spotlight be now use ___
 
-3.1-3.2) covered by other items
+[x] 3.1-3.2) covered by other items
 
 
 
 [x] 4.1) Hmm I have reworked it. Now the explanation of the metric does not appear on task information, but there is a brief discription in the info box and you can then click to learn more, which brings up a view similar to the cite buttom
 
-hmm seems like it takes quite a while to load and swithc
 
-progress bar on skeleton loader also seems kinda nonstandard (e.g. when switching leaderboard)
-also seems like I can't switch back to a previous version while it is loading the current
+5.1) yeah there is no hint that they are clickable to pin, but you can also in it in the hover box so I think we are fine. I feel like it is kinda self explanatory that the blue in the pareto, but maybe I am wrong?
 
 
 I feel like it takes a second too long to pin -- would be great to optimize this if possible

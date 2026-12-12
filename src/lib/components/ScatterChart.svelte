@@ -22,8 +22,17 @@
 		highlight?: string | null;
 		/** Point under the pointer, by id; bindable. */
 		hovered?: string | null;
+		/** Draw each point's 95% interval (`ScatterPoint.ci`) as a whisker. */
+		showCi?: boolean;
 	}
-	let { spec, height, color, highlight = null, hovered = $bindable(null) }: Props = $props();
+	let {
+		spec,
+		height,
+		color,
+		highlight = null,
+		hovered = $bindable(null),
+		showCi = false
+	}: Props = $props();
 
 	const R = 4.5;
 	const R_PINNED = 5.5;
@@ -44,6 +53,8 @@
 	let yScale = $derived.by(() => {
 		const ys = spec.points.map((p) => p.y);
 		if (spec.reference) ys.push(spec.reference.y);
+		// Keep whole whiskers on the chart.
+		if (showCi) for (const p of spec.points) if (p.ci) ys.push(...p.ci);
 		const lo = ys.length ? Math.min(...ys) : 0;
 		const hi = ys.length ? Math.max(...ys) : 1;
 		return linearScale(lo, hi, [plotH, 0], spec.y.format, Math.max(3, Math.round(plotH / 70)));
@@ -56,12 +67,17 @@
 		return ticks.filter((_, i) => i % every === 0);
 	});
 
-	type Placed = ScatterPoint & { px: number; py: number };
+	type Placed = ScatterPoint & { px: number; py: number; ciPx?: [number, number] };
 	// Draw order: muted, then frontier, then pinned — later paints on top.
 	let placed = $derived.by<Placed[]>(() => {
 		const rank = (p: ScatterPoint) => (p.pinned ? 2 : p.frontier ? 1 : 0);
 		return spec.points
-			.map((p) => ({ ...p, px: xScale(p.x), py: yScale(p.y) }))
+			.map((p) => ({
+				...p,
+				px: xScale(p.x),
+				py: yScale(p.y),
+				ciPx: p.ci ? ([yScale(p.ci[0]), yScale(p.ci[1])] as [number, number]) : undefined
+			}))
 			.sort((a, b) => rank(a) - rank(b));
 	});
 	let byId = $derived(new Map(placed.map((p) => [p.id, p])));
@@ -224,6 +240,23 @@
 				<text class="reference-label" x="4" y={ry - 5}>{spec.reference.label}</text>
 			{/if}
 
+			<!-- 95% intervals under every point: faint, full strength when the
+			     model is hovered or pinned. -->
+			{#if showCi}
+				{#each placed as p (p.id)}
+					{#if p.ciPx}
+						<g
+							class="ci"
+							class:frontier-ci={p.frontier}
+							class:strong={p.pinned || p.id === active?.id}
+						>
+							<line x1={p.px} x2={p.px} y1={p.ciPx[0]} y2={p.ciPx[1]} />
+							<line x1={p.px - 3} x2={p.px + 3} y1={p.ciPx[0]} y2={p.ciPx[0]} />
+							<line x1={p.px - 3} x2={p.px + 3} y1={p.ciPx[1]} y2={p.ciPx[1]} />
+						</g>
+					{/if}
+				{/each}
+			{/if}
 			<!-- Muted points under the frontier line, frontier + pinned points over it. -->
 			{#each placed as p (p.id)}
 				{#if !p.frontier && !p.pinned}
@@ -348,6 +381,20 @@
 	}
 	.pt {
 		fill: var(--primary);
+	}
+	.ci {
+		stroke: var(--text-subtle);
+		stroke-width: 1;
+		stroke-opacity: 0.35;
+		pointer-events: none;
+	}
+	.ci.frontier-ci {
+		stroke: var(--primary);
+	}
+	.ci.strong {
+		stroke: var(--primary-strong);
+		stroke-width: 1.5;
+		stroke-opacity: 1;
 	}
 	/* Off-frontier models: grey, so the blue frontier points and line read
 	   first. */

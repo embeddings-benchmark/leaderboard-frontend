@@ -67,6 +67,7 @@
 		{note}
 		title="Pareto optimal"
 		{items}
+		showCi={score.showCi && scoreKey === 'btScore'}
 	/>
 </div>
 

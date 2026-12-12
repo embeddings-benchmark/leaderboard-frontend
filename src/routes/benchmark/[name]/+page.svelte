@@ -40,6 +40,7 @@
 	import ModelSearchBar from '$lib/components/ModelSearchBar.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
 	import AxisSelect from '$lib/components/AxisSelect.svelte';
+	import Switch from '$lib/components/Switch.svelte';
 	import SummaryTable from '$lib/components/SummaryTable.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import DownloadButton from '$lib/components/DownloadButton.svelte';
@@ -245,6 +246,7 @@
 	let isTableTab = $derived(
 		activeTab === 'summary' || activeTab === 'perf_task' || activeTab === 'perf_language'
 	);
+	let isChartTab = $derived(activeTab === 'perf_size' || activeTab === 'perf_time');
 	let filteredSummary = $derived(currentSummary ? applyFilters(currentSummary, scoreKey) : null);
 	// Scope of the per-language scores; `undefined` when not narrowed.
 	let pickedTasks = $derived(
@@ -515,6 +517,10 @@
 							options={SIZE_OPTIONS}
 							onChange={(v) => (score.sizeAxis = v)}
 						/>
+					{/if}
+					<!-- Elo's interval whiskers on the charts (only Elo has one). -->
+					{#if isChartTab && scoreKey === 'btScore'}
+						<Switch label="95% CI" checked={score.showCi} onChange={(v) => (score.showCi = v)} />
 					{/if}
 					{#if activeTab === 'summary' && filteredSummary}
 						<DownloadButton

@@ -23,6 +23,8 @@ export interface ScatterPoint {
 	/** Log axis: parameter count; time axis: epoch ms (UTC). */
 	x: number;
 	y: number;
+	/** Elo's 95% interval `[low, high]` (plotted units); absent for other scores. */
+	ci?: [number, number];
 	/** On the plotted frontier: drawn full strength, the rest muted. */
 	frontier: boolean;
 	pinned: boolean;
@@ -113,6 +115,11 @@ function point(
 	label: string
 ): ScatterPoint {
 	const id = rowId(r);
+	const ci: [number, number] | undefined =
+		key === 'btScore' && r.btScoreLow != null && r.btScoreHigh != null
+			? [r.btScoreLow, r.btScoreHigh]
+			: undefined;
+	const value = fmtScore(scoreOf(r, key), key);
 	return {
 		id,
 		name: r.model.name,
@@ -120,10 +127,15 @@ function point(
 		variant: experimentLabel(r.experiments),
 		x,
 		y: plotScore(r, key) as number,
+		ci,
 		frontier,
 		pinned: pinned.has(id),
 		shape: r.embeddingDim ? 'circle' : 'diamond',
-		details: [[label, fmtScore(scoreOf(r, key), key)], ...details]
+		// Elo with its interval: `1182 (1165–1199)`.
+		details: [
+			[label, ci ? `${value} (${Math.round(ci[0])}–${Math.round(ci[1])})` : value],
+			...details
+		]
 	};
 }
 

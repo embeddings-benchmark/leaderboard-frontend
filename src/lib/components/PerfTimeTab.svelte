@@ -5,6 +5,7 @@
 	import { datedRows, recordSetters } from '$lib/pareto';
 	import { fmtScore, scoreFn, scoreOf, type ScoreKey } from '$lib/score';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
+	import { score } from '$lib/stores/score.svelte';
 	import FrontierChart from './FrontierChart.svelte';
 
 	interface Props {
@@ -36,6 +37,7 @@
 		color={TIME_FRONTIER_COLOR}
 		title="New best at release"
 		{items}
+		showCi={score.showCi && scoreKey === 'btScore'}
 	/>
 </div>
 

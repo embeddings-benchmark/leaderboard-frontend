@@ -33,8 +33,10 @@
 		note?: string;
 		title: string;
 		items: FrontierItem[];
+		/** Draw the points' 95% intervals. */
+		showCi?: boolean;
 	}
-	let { spec, height, color, note = '', title, items }: Props = $props();
+	let { spec, height, color, note = '', title, items, showCi = false }: Props = $props();
 	// Both tabs stay mounted, so the heading id must be per-instance.
 	const headingId = $props.id();
 	// Hovering or focusing a panel entry shows its point's tooltip on the
@@ -50,7 +52,7 @@
 	{/if}
 	<div class="layout">
 		<div class="chart">
-			<ScatterChart {spec} {height} {color} {highlight} bind:hovered />
+			<ScatterChart {spec} {height} {color} {highlight} {showCi} bind:hovered />
 		</div>
 		{#if items.length > 0}
 			<aside class="panel" aria-labelledby={headingId} style:--panel-max="{height}px">
