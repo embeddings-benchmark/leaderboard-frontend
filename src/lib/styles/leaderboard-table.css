@@ -497,7 +497,6 @@
 	margin-left: 4px;
 	font-size: 11px;
 	line-height: 1;
-	cursor: help;
 }
 .trained-warn:focus-visible,
 .modality-warn:focus-visible {
@@ -511,9 +510,6 @@
    local to each table: the two use different sort-button markup. */
 .openness-cell {
 	white-space: nowrap;
-}
-.openness-cell.has-openness {
-	cursor: help;
 }
 /* Shrink the meter to its content so the cell's own text-align decides where
    it sits — SummaryTable centres the column, /models leaves it left-aligned

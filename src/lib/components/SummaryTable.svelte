@@ -9,11 +9,11 @@
 		...COLUMN_INFO,
 		rank: {
 			title: 'Rank',
-			text: 'Models ranked by the score picked in the score column header (BT Score, Borda Count, Mean (Task) or Mean (TaskType)). Models without that score come last.'
+			text: 'Models ranked by the score picked in Rank by (Elo, Borda, Mean (Task) or Mean (TaskType)). Models without that score come last.'
 		},
 		model: {
 			title: 'Model',
-			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. score frontier of the current view, for the score picked in the score column header: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
+			text: 'Every model with results on at least one task of this benchmark. A model that’s missing may not have been run on it yet: see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/).'
 		},
 		zeroShot: {
 			title: 'Zero-shot %',
@@ -137,8 +137,8 @@
 	import { opennessScore } from '$lib/openness';
 	import HoverPortal from './HoverPortal.svelte';
 	import InfoDot from './InfoDot.svelte';
+	import ScoreExplainer from './ScoreExplainer.svelte';
 	import MarkdownText from './MarkdownText.svelte';
-	import { score } from '$lib/stores/score.svelte';
 	import {
 		fmtScore,
 		isPartial,
@@ -161,8 +161,8 @@
 		// models that can't encode one of them (e.g. a text-only model on a
 		// benchmark whose corpus is image+text).
 		benchmarkModalities?: string[];
-		// Score the table ranks by (from `?score=`), and the ones this benchmark
-		// offers — the score column header's options.
+		// Score the table ranks by (`?score=`, picked in the page's "Rank by"),
+		// and the ones this benchmark offers (the explanation dialog's tabs).
 		scoreKey: ScoreKey;
 		scoreOptions: readonly ScoreKey[];
 	}
@@ -173,15 +173,16 @@
 		scoreKey,
 		scoreOptions
 	}: Props = $props();
-	const scoreSelectId = $props.id();
 	let scoreInfo = $derived({
 		label: scoreLabel(scoreKey, summary),
 		info: scoreInfoText(scoreKey, summary)
 	});
+	let explainer = $state<ScoreExplainer>();
 
 	type SortKey =
 		| 'rank'
 		| 'model'
+		| 'score'
 		| 'totalParams'
 		| 'openness'
 		| 'zeroShot'
@@ -207,6 +208,10 @@
 				return { v: row.rank, missing: false };
 			case 'model':
 				return { v: row.model.displayName.toLowerCase(), missing: false };
+			case 'score': {
+				const v = scoreOf(row, scoreKey);
+				return { v: v ?? 0, missing: v == null };
+			}
 			case 'totalParams':
 				return { v: row.totalParamsB ?? 0, missing: !row.totalParamsB };
 			case 'openness': {
@@ -390,8 +395,8 @@
 	}
 	function scoreBarTitle(row: SummaryRow, v: number): string {
 		if (scoreKey !== 'btScore') return `${scoreInfo.label}: ${fmtScore(v, scoreKey)}`;
-		if (row.btScoreLow == null || row.btScoreHigh == null) return `BT Score ${Math.round(v)}`;
-		return `BT Score ${Math.round(v)}, 95% CI ${Math.round(row.btScoreLow)}–${Math.round(row.btScoreHigh)}`;
+		if (row.btScoreLow == null || row.btScoreHigh == null) return `Elo ${Math.round(v)}`;
+		return `Elo ${Math.round(v)}, 95% CI ${Math.round(row.btScoreLow)}–${Math.round(row.btScoreHigh)}`;
 	}
 	// Column visibility is declarative — `summary.aggregations` lists exactly
 	// which mean columns belong on this benchmark's leaderboard. Avoids
@@ -491,6 +496,8 @@
 		text: string;
 		x: number;
 		y: number;
+		/** The score column's tip ends with "Learn more" (the full explanation). */
+		learnMore?: boolean;
 	};
 	let tipState = $state<TipState>({
 		visible: false,
@@ -531,7 +538,8 @@
 			title,
 			text,
 			x: clampTipX(r.left + r.width / 2),
-			y: r.bottom
+			y: r.bottom,
+			learnMore: 'tipLearnMore' in cell.dataset
 		};
 	}
 
@@ -690,27 +698,20 @@
 						scope="col"
 						class="score-head"
 						rowspan={cgRowspan}
+						aria-sort={sort.aria('score')}
 						data-tip-title={scoreInfo.label}
 						data-tip={scoreInfo.info}
+						data-tip-learn-more
 						onpointerenter={showTip}
 						onpointerleave={hideTip}
 						onfocusin={showTip}
 						onfocusout={hideTip}
 					>
-						<div class="score-head-inner">
-							<label class="sr-only" for={scoreSelectId}>Score to rank by</label>
-							<select
-								id={scoreSelectId}
-								class="score-picker score-select"
-								value={scoreKey}
-								onchange={(e) => (score.key = e.currentTarget.value as ScoreKey)}
-							>
-								{#each scoreOptions as key (key)}
-									<option value={key}>{scoreLabel(key, summary)}</option>
-								{/each}
-							</select>
+						<button class="sort-btn tbl-num score-head-inner" onclick={() => sort.click('score')}>
+							<span>{scoreInfo.label}</span>
 							<InfoDot ariaLabel="What is {scoreInfo.label}?" />
-						</div>
+							<span class="ind" class:on={sort.key === 'score'}>{sort.icon('score')}</span>
+						</button>
 					</th>
 					{#if showPublicPrivate}
 						<th
@@ -970,6 +971,16 @@
 		onPointerLeave={hideTip}
 	>
 		<span class="tip-portal-body"><MarkdownText text={tipState.text} /></span>
+		{#if tipState.learnMore}
+			<button
+				type="button"
+				class="tip-learn-more"
+				onclick={() => {
+					tipState = { ...tipState, visible: false };
+					explainer?.open();
+				}}>Learn more</button
+			>
+		{/if}
 	</HoverPortal>
 
 	<!-- Model-cell tooltip is the shared `ModelHoverPortal` so all three
@@ -984,6 +995,8 @@
 	<!-- Per-cell openness breakdown — same card-style meter + dimensions. -->
 	<OpennessHoverPortal bind:this={opennessTipPortal} />
 </div>
+
+<ScoreExplainer bind:this={explainer} {scoreKey} {scoreOptions} {summary} />
 
 <style>
 	/* Stretch this table to the full main-column width — shared `.tbl` deliberately
@@ -1187,20 +1200,38 @@
 			max-width: 200px;
 		}
 	}
-	/* Score column: the header is the score picker; each cell is the number
-	   plus a square-cornered fill bar on one shared axis. BT Score adds its
+	/* Score column: the header names the picked score ("Rank by"); each cell is the number
+	   plus a square-cornered fill bar on one shared axis. Elo adds its
 	   95% CI as a black whisker (line with end caps) over the bar. */
-	.score-head-inner {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 6px;
-		padding: 6px 12px;
+	/* Left-aligned, unlike the other number columns: each cell is the number
+	   followed by its bar, so the header sits over the number. */
+	.score-head-inner.sort-btn {
+		justify-content: flex-start;
+	}
+	/* "Learn more" at the end of the score column's tip. */
+	.tip-learn-more {
+		display: block;
+		margin-top: 6px;
+		padding: 0;
+		border: none;
+		background: none;
+		font: inherit;
+		font-weight: 600;
+		color: var(--primary-strong);
+		cursor: pointer;
+	}
+	.tip-learn-more:hover {
+		text-decoration: underline;
+	}
+	.tip-learn-more:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 2px;
+		border-radius: 2px;
 	}
 	.score-cell-inner {
 		display: flex;
 		align-items: center;
-		justify-content: flex-end;
+		justify-content: flex-start;
 		gap: 10px;
 	}
 	.score-value {

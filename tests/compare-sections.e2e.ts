@@ -87,9 +87,9 @@ test.describe('/compare sections', () => {
 
 	test('benchmark rows: one model on hover, every model on focus', async ({ page }) => {
 		await open(page);
-		const plot = page.getByRole('group', { name: /BT score per benchmark/ });
+		const plot = page.getByRole('group', { name: /Elo per benchmark/ });
 		const track = plot.locator('.track[role=img]').first();
-		await expect(track).toHaveAttribute('aria-label', /gemini-embedding-001: BT score [\d,]+/);
+		await expect(track).toHaveAttribute('aria-label', /gemini-embedding-001: Elo [\d,]+/);
 		await track.focus();
 		const tip = plot.locator('.chart-tip');
 		// Display names (the mock's qwen3-embedding-8b shows as Qwen3-Embedding-8B).

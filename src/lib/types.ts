@@ -233,7 +233,7 @@ export interface SummaryRow {
 	meanPublic?: number | null;
 	meanPrivate?: number | null;
 	// Bradley-Terry ("BT score") rating from per-task head-to-head wins, centered on
-	// 1000, with a 95% bootstrap interval (`mteb/benchmarks/_bradley_terry.py`).
+	// 1000 over all models (partial ones included, so full ones sit above it), with a 95% bootstrap interval (`mteb/benchmarks/_bradley_terry.py`).
 	// Computed by the API over the full task set and kept as-is under sidebar
 	// filters (no client-side refit). Absent on an older API response.
 	btScore?: number | null;

@@ -762,9 +762,8 @@ code {
 	font-size: 12px;
 	color: var(--text);
 }
-/* Score / axis picker on /benchmark/[name]: the Summary table's score column
-   header and the chart tabs' Y / X axis selects. Emphasised (primary text)
-   because it changes what the whole view ranks by. */
+/* Emphasised select (primary text) for a choice that changes the whole view:
+   the Perf × Size tab's X axis and the /compare pickers. */
 .score-picker {
 	font: inherit;
 	font-size: 13px;

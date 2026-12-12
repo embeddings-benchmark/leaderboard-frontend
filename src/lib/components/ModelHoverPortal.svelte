@@ -18,7 +18,7 @@
 		const m = row.model;
 		const out = [
 			{ k: 'Type', v: m.modelType },
-			{ k: 'Active params', v: fmtParamsCompact(row.activeParamsB, ' ') },
+			{ k: 'Active parameters', v: fmtParamsCompact(row.activeParamsB, ' ') },
 			{ k: 'Zero-shot', v: fmtZeroShot(row.zeroShotPct) },
 			{ k: 'Embedding dim', v: row.embeddingDim ? fmtInt(row.embeddingDim) : '—' },
 			{ k: 'Max tokens', v: row.maxTokens ? fmtInt(row.maxTokens) : '—' },
@@ -65,7 +65,7 @@
 		if (pareto == null) return '—';
 		if (!pareto) return 'No';
 		const range = paretoRanges?.get(rowId(row));
-		return range ? `Best for ${fmtParetoRange(range)} active params` : 'Yes';
+		return range ? `Best for ${fmtParetoRange(range)} active parameters` : 'Yes';
 	}
 
 	type TipState = {

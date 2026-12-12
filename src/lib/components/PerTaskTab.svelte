@@ -238,10 +238,6 @@
 	{#if summary.tasks.length === 0}
 		<p class="muted">This benchmark has no tasks defined in the mock data.</p>
 	{:else}
-		<p class="muted">
-			Per-task scores for each visible model. {summary.tasks.length} tasks; scroll horizontally to see
-			them all. Click any column header to sort.
-		</p>
 		<div class="tbl-scroll" use:stickyHScroll>
 			<table class="tbl" use:stickyHead>
 				<caption class="sr-only">Per-task scores</caption>

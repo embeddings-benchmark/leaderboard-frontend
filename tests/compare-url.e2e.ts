@@ -29,7 +29,7 @@ async function chipModelNames(page: Page): Promise<string[]> {
 	);
 }
 function benchmarkPlot(page: Page): Locator {
-	return page.getByRole('group', { name: /BT score per benchmark/ });
+	return page.getByRole('group', { name: /Elo per benchmark/ });
 }
 
 test.describe('/compare models', () => {
@@ -132,7 +132,7 @@ test.describe('/compare across benchmarks', () => {
 		expect(titles.indexOf('ModalityText')).toBeLessThan(titles.indexOf('DomainLaw'));
 		expect(titles).toContain('Retrieval skillLong context');
 		// Two models with BT scores on the mock text benchmarks.
-		await expect(plot.getByRole('img', { name: /BT score \d/ }).first()).toBeVisible({
+		await expect(plot.getByRole('img', { name: /Elo \d/ }).first()).toBeVisible({
 			timeout: 15_000
 		});
 		await expect(plot.locator('.whisker').first()).toBeVisible();
@@ -144,7 +144,7 @@ test.describe('/compare across benchmarks', () => {
 		await page.goto('/compare');
 		await waitForCompareReady(page);
 		const plot = benchmarkPlot(page);
-		await expect(plot.getByRole('img', { name: /BT score \d/ }).first()).toBeVisible({
+		await expect(plot.getByRole('img', { name: /Elo \d/ }).first()).toBeVisible({
 			timeout: 15_000
 		});
 

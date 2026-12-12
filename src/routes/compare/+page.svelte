@@ -365,7 +365,7 @@
 									lo: c.lo,
 									hi: c.hi,
 									title:
-										`${picks[i].label}: BT score ${fmtBt(c.bt)}` +
+										`${picks[i].label}: Elo ${fmtBt(c.bt)}` +
 										(c.lo != null && c.hi != null
 											? ` (95% interval ${fmtBt(c.lo)} to ${fmtBt(c.hi)})`
 											: '') +
@@ -375,7 +375,7 @@
 										(c.lo != null && c.hi != null ? ` (${fmtBt(c.lo)}–${fmtBt(c.hi)})` : '') +
 										` · #${c.rank}/${c.total}`,
 									details: [
-										['BT score', fmtBt(c.bt)],
+										['Elo', fmtBt(c.bt)],
 										...(c.lo != null && c.hi != null
 											? [['95% interval', `${fmtBt(c.lo)}–${fmtBt(c.hi)}`] as [string, string]]
 											: []),
@@ -744,7 +744,7 @@
 
 <ShareMeta
 	title="Compare models"
-	description="Compare up to four embedding models across MTEB: BT scores with intervals across modalities and domains, zero-shot share, languages, task types and selected tasks."
+	description="Compare up to four embedding models across MTEB: Elo ratings with intervals across modalities and domains, zero-shot share, languages, task types and selected tasks."
 />
 
 <svelte:window onclick={onDocClick} onkeydown={onKey} />
@@ -995,9 +995,7 @@
 				<h2>Across benchmarks</h2>
 				{@render benchControls()}
 			</div>
-			<p class="cmp-sub">
-				BT score per benchmark (1,000 = an average model) with its 95% interval.
-			</p>
+			<p class="cmp-sub">Elo per benchmark with its 95% interval.</p>
 			{@render legend()}
 			<DotRows
 				{series}
@@ -1005,13 +1003,13 @@
 				domain={btDomain}
 				ticks={niceTicks(btDomain)}
 				format={fmtBt}
-				axisLabel="BT score"
-				axisInfo="Bradley-Terry score: how often a model beats the others on the benchmark's tasks, on a scale where 1,000 is the average model. Bars are 95% intervals."
-				valueLabel="BT score (95% interval) · rank"
+				axisLabel="Elo"
+				axisInfo="Elo rating (from a Bradley-Terry fit): how often a model beats the others on the benchmark's tasks, on a scale where 1,000 is the average over every model evaluated on it, including partly evaluated ones, so fully evaluated models usually score above 1,000. Bars are 95% intervals."
+				valueLabel="Elo (95% interval) · rank"
 				sideTitle="Zero-shot"
 				sideInfo="Share of the benchmark's tasks the model was not trained on. 100% means fully zero-shot. ?: the model doesn't declare its training data. —: no score."
 				onRemove={removeBenchmark}
-				ariaLabel="BT score per benchmark for each compared model"
+				ariaLabel="Elo per benchmark for each compared model"
 			/>
 		</section>
 
@@ -1628,7 +1626,6 @@
 		padding: 2px 0;
 		border: none;
 		background: none;
-		cursor: help;
 	}
 	.openness-trigger:focus-visible {
 		outline: 2px solid var(--primary);

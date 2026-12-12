@@ -238,9 +238,6 @@
 </script>
 
 <div class="wrap">
-	<p class="muted head-note">
-		Per-language scores for the visible models. Click any column header to sort.
-	</p>
 	<div class="tbl-scroll" use:stickyHScroll>
 		<table class="tbl lang-table" use:stickyHead>
 			<caption class="sr-only">Per-language scores</caption>
@@ -315,10 +312,6 @@
 <style>
 	.wrap {
 		padding-top: 8px;
-	}
-	/* `.muted` (color + margin: 0) lives in src/app.css. */
-	.head-note {
-		margin: 0 0 12px;
 	}
 	/* Per-language table always fits the main column; stretch to fill it. */
 	.lang-table {

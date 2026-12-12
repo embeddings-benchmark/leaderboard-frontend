@@ -8,26 +8,19 @@
 	} from '$lib/charts/figures';
 	import { experimentLabel, rowId } from '$lib/format';
 	import { fmtActiveParams } from '$lib/pareto';
-	import { fmtScore, scoreOf, scoreLabel, type ScoreKey } from '$lib/score';
+	import { fmtScore, scoreOf, type ScoreKey } from '$lib/score';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
-	import { score, type SizeAxis } from '$lib/stores/score.svelte';
-	import AxisSelect from './AxisSelect.svelte';
+	import { score } from '$lib/stores/score.svelte';
 	import FrontierChart from './FrontierChart.svelte';
 
 	interface Props {
 		summary: BenchmarkSummary;
 		scoreKey: ScoreKey;
-		scoreOptions: readonly ScoreKey[];
 	}
-	let { summary, scoreKey, scoreOptions }: Props = $props();
+	let { summary, scoreKey }: Props = $props();
 
-	const SIZE_OPTIONS: { value: SizeAxis; label: string }[] = [
-		{ value: 'active', label: 'Active parameters' },
-		{ value: 'total', label: 'Total parameters' }
-	];
 	let sizeAxis = $derived(score.sizeAxis);
 	let size = $derived(sizeOf(sizeAxis));
-	let yOptions = $derived(scoreOptions.map((k) => ({ value: k, label: scoreLabel(k, summary) })));
 
 	let spec = $derived(performanceSizePlot(summary, pinnedModels.value, scoreKey, sizeAxis));
 	// One frontier spans every model type on the chart, but parameter counts
@@ -67,20 +60,6 @@
 </script>
 
 <div class="wrap">
-	<div class="axes">
-		<AxisSelect
-			label="Y axis"
-			value={scoreKey}
-			options={yOptions}
-			onChange={(v) => (score.key = v)}
-		/>
-		<AxisSelect
-			label="X axis"
-			value={sizeAxis}
-			options={SIZE_OPTIONS}
-			onChange={(v) => (score.sizeAxis = v)}
-		/>
-	</div>
 	<FrontierChart
 		{spec}
 		height={540}
@@ -94,11 +73,5 @@
 <style>
 	.wrap {
 		padding-top: 8px;
-	}
-	.axes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 20px;
-		margin-bottom: 10px;
 	}
 </style>

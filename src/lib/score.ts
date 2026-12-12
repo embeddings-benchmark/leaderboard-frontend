@@ -1,6 +1,6 @@
-// The aggregate score the benchmark page ranks by, picked in the Summary
-// table's score column header and on the chart tabs' Y axis. One choice drives
-// the rank column, the row order, the Pareto tag and both frontier charts.
+// The aggregate score the benchmark page ranks by, picked in the "Rank by"
+// select in the benchmark page's toolbar. One choice drives the rank column, the row order,
+// the Pareto tag and both frontier charts.
 
 import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 import { fmtPct } from '$lib/format';
@@ -15,30 +15,31 @@ export const DEFAULT_SCORE: ScoreKey = 'btScore';
 export interface ScoreOption {
 	key: ScoreKey;
 	label: string;
-	/** Tooltip copy for the column header. */
+	/** One-line description: the score column header's tooltip, which ends in
+	 *  "Learn more" for the full explanation (`ScoreExplainer`). */
 	info: string;
 }
 
 export const SCORE_OPTIONS: readonly ScoreOption[] = [
 	{
 		key: 'btScore',
-		label: 'BT Score',
-		info: "Bradley-Terry (BT) score, a rating on an Elo-like scale (centered on 1000) fitted from head-to-head wins: on every task each model is compared with every other, the higher score wins. A model with a score on a task beats one without, and two models without one tie. Scale-invariant, so mixed metrics don't skew it. The bar shows the 95% bootstrap interval over tasks. Computed over the full benchmark: sidebar filters don't change it. Models not evaluated on every task show no score and are ranked after those that are. See the Task information tab for details."
+		label: 'Elo',
+		info: 'A rating on an Elo-like scale from head-to-head wins on every task, with a 95% interval. Fitted on the whole benchmark, so filters don’t change it.'
 	},
 	{
 		key: 'borda',
-		label: 'Borda Count',
-		info: 'Borda count: on every task, each model earns one point per model it beats (ties split the point). Points are summed over the visible tasks. Rewards consistent breadth over single peaks. Models not evaluated on every visible task show no score and are ranked after those that are.'
+		label: 'Borda',
+		info: 'On every visible task, a model earns a point for each model it beats; the points are summed. Rewards doing well across the board.'
 	},
 	{
 		key: 'meanTask',
 		label: 'Mean (Task)',
-		info: "Naïve average of the model's scores across every task in the benchmark. Continuous, simple to read, but tasks with higher score variance pull the mean around."
+		info: 'The average of the model’s scores over every task.'
 	},
 	{
 		key: 'meanTaskType',
 		label: 'Mean (TaskType)',
-		info: 'Weighted average computed by first averaging per task category (Classification, Retrieval, …) and then averaging across categories. Rewards models that perform well in every category.'
+		info: 'The average per task type (Classification, Retrieval, …), then averaged across the types, so each type counts equally.'
 	}
 ];
 
@@ -55,9 +56,9 @@ export function scoreLabel(
 }
 
 const MEAN_SUBSET_INFO =
-	"Average of the model's scores across every task and subset (e.g. language), each with the same weight.";
+	'The average of the model’s scores over every task and subset (e.g. language), each with the same weight.';
 
-/** Header tooltip copy for `key` on this benchmark. */
+/** One-line description of `key` on this benchmark. */
 export function scoreInfo(
 	key: ScoreKey,
 	summary?: Pick<BenchmarkSummary, 'primaryMetric'>

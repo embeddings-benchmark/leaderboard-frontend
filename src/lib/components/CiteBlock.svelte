@@ -215,7 +215,6 @@
 		background: none;
 		border: none;
 		border-radius: 4px;
-		cursor: help;
 	}
 	.verified-btn:hover,
 	.verified-btn:focus-visible,

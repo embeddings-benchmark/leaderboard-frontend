@@ -7,8 +7,8 @@
 	import { leaderboard } from '$lib/stores/leaderboard.svelte';
 	import { filters, applyFilters } from '$lib/stores/filters.svelte';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
-	import { score } from '$lib/stores/score.svelte';
-	import { availableScores, effectiveScore, scoreFn, scoreOf } from '$lib/score';
+	import { score, type SizeAxis } from '$lib/stores/score.svelte';
+	import { availableScores, effectiveScore, scoreFn, scoreLabel, scoreOf } from '$lib/score';
 	import { safeIdle, safeCancelIdle } from '$lib/idle';
 	import { primeBenchmarkCache } from '$lib/data/service';
 	import type { PageData } from './$types';
@@ -39,6 +39,7 @@
 	import { getParam, updateUrl } from '$lib/url-state';
 	import ModelSearchBar from '$lib/components/ModelSearchBar.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
+	import AxisSelect from '$lib/components/AxisSelect.svelte';
 	import SummaryTable from '$lib/components/SummaryTable.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import DownloadButton from '$lib/components/DownloadButton.svelte';
@@ -234,6 +235,16 @@
 	// (a `?score=` the benchmark lacks falls back without rewriting the URL).
 	let scoreOptions = $derived(currentSummary ? availableScores(currentSummary) : []);
 	let scoreKey = $derived(effectiveScore(score.key, scoreOptions));
+	let rankOptions = $derived(
+		scoreOptions.map((k) => ({ value: k, label: scoreLabel(k, currentSummary ?? undefined) }))
+	);
+	const SIZE_OPTIONS: { value: SizeAxis; label: string }[] = [
+		{ value: 'active', label: 'Active parameters' },
+		{ value: 'total', label: 'Total parameters' }
+	];
+	let isTableTab = $derived(
+		activeTab === 'summary' || activeTab === 'perf_task' || activeTab === 'perf_language'
+	);
 	let filteredSummary = $derived(currentSummary ? applyFilters(currentSummary, scoreKey) : null);
 	// Scope of the per-language scores; `undefined` when not narrowed.
 	let pickedTasks = $derived(
@@ -303,8 +314,8 @@
 			'Openness Score',
 			...OPENNESS_DIMENSIONS.map((d) => `Openness: ${d.label}`),
 			'Pareto Optimal',
-			'Borda Count',
-			...(showBtScore ? ['BT Score', 'BT Score Low', 'BT Score High'] : []),
+			'Borda',
+			...(showBtScore ? ['Elo', 'Elo Low', 'Elo High'] : []),
 			...(showTask ? [primaryMetricLabel(s)] : []),
 			...(showType ? ['Mean (TaskType)'] : []),
 			...(showPP ? ['Mean (Public)', 'Mean (Private)'] : []),
@@ -477,12 +488,32 @@
 				label={leaderboard.refetching ? 'Recomputing scores' : 'Loading benchmark'}
 			/>
 
-			{#if activeTab === 'summary' || activeTab === 'perf_task' || activeTab === 'perf_language'}
+			<!-- Search (table tabs), the score every tab ranks by, the size chart's
+			     X axis and the download, on one row. -->
+			{#if activeTab !== 'task_info'}
 				<div class="toolbar-row">
-					<ModelSearchBar
-						matchCount={filteredSummary?.rows.length}
-						totalCount={leaderboard.summary?.rows.length}
-					/>
+					{#if isTableTab}
+						<ModelSearchBar
+							matchCount={filteredSummary?.rows.length}
+							totalCount={leaderboard.summary?.rows.length}
+						/>
+					{/if}
+					{#if rankOptions.length > 1}
+						<AxisSelect
+							label="Rank by"
+							value={scoreKey}
+							options={rankOptions}
+							onChange={(v) => (score.key = v)}
+						/>
+					{/if}
+					{#if activeTab === 'perf_size'}
+						<AxisSelect
+							label="X axis"
+							value={score.sizeAxis}
+							options={SIZE_OPTIONS}
+							onChange={(v) => (score.sizeAxis = v)}
+						/>
+					{/if}
 					{#if activeTab === 'summary' && filteredSummary}
 						<DownloadButton
 							filename="{sanitizeFilename(benchmark.name)}_summary"
@@ -528,12 +559,12 @@
 					{/if}
 					{#if visited.has('perf_size')}
 						<div class="tab-pane" class:active={activeTab === 'perf_size'}>
-							<PerfSizeTab summary={filteredSummary} {scoreKey} {scoreOptions} />
+							<PerfSizeTab summary={filteredSummary} {scoreKey} />
 						</div>
 					{/if}
 					{#if visited.has('perf_time')}
 						<div class="tab-pane" class:active={activeTab === 'perf_time'}>
-							<PerfTimeTab summary={filteredSummary} {scoreKey} {scoreOptions} />
+							<PerfTimeTab summary={filteredSummary} {scoreKey} />
 						</div>
 					{/if}
 					{#if visited.has('perf_task')}
@@ -795,15 +826,23 @@
 		overflow: hidden;
 		pointer-events: none;
 	}
+	/* The row owns its spacing, so tabs without the search bar (the charts)
+	   keep the same gap under the tab strip. */
 	.toolbar-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px;
-	}
-	.toolbar-row :global(.bar) {
-		flex: 1;
-		min-width: 0;
+		gap: 8px 16px;
 		margin: 8px 0;
+	}
+	/* Search, then Rank by / X axis from the left; Download CSV at the right
+	   end. On a phone the search takes the first line and the rest wrap. */
+	.toolbar-row :global(.bar) {
+		flex: 0 1 420px;
+		min-width: 0;
+	}
+	.toolbar-row :global(.dl) {
+		margin-left: auto;
 	}
 
 	.empty {

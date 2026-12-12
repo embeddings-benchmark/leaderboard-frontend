@@ -842,7 +842,6 @@
 		padding: 0;
 		background: none;
 		border: none;
-		cursor: help;
 	}
 	.tip-anchor:focus-visible {
 		outline: 2px solid var(--primary);

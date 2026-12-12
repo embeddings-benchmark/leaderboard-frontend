@@ -62,7 +62,7 @@ for (const theme of ['light', 'dark'] as const) {
 		test('/compare tooltips', async ({ page }) => {
 			await open(page);
 			// Benchmark row: focus shows every model's score.
-			const plot = page.getByRole('group', { name: /BT score per benchmark/ });
+			const plot = page.getByRole('group', { name: /Elo per benchmark/ });
 			await plot.locator('.track[role=img]').first().focus();
 			await expect(plot.locator('.chart-tip')).toHaveScreenshot(`compare-tip-row-${theme}.png`);
 			// Benchmark row: hovering a dot shows that model only.
@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) {
 		test('/compare benchmark plot on a phone', async ({ page }) => {
 			await page.setViewportSize({ width: 390, height: 900 });
 			await open(page);
-			const plot = page.getByRole('group', { name: /BT score per benchmark/ });
+			const plot = page.getByRole('group', { name: /Elo per benchmark/ });
 			await expect(plot).toHaveScreenshot(`compare-across-benchmarks-phone-${theme}.png`);
 		});
 	});

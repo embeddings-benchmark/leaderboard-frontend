@@ -154,7 +154,7 @@ describe('performanceSizePlot', () => {
 		};
 		const active = performanceSizePlot(summary([a, b]), new Set(), 'btScore', 'active');
 		expect(active.frontier).toEqual([[1e9, 1100]]);
-		expect(active.y.title).toBe('BT Score');
+		expect(active.y.title).toBe('Elo');
 		expect(active.x).toMatchObject({
 			title: 'Active parameters',
 			subtitle: '~Runtime (log scale)'
@@ -249,7 +249,7 @@ describe('performanceOverTimePlot', () => {
 		const b = { ...row(2, model('b', { releaseDate: '2025-01-01' }), 0.7), btScore: 1010 };
 		const spec = performanceOverTimePlot(summary([a, b]), new Set(), 'btScore');
 		expect(spec.frontier.map(([, y]) => y)).toEqual([990, 1010]);
-		expect(spec.y.title).toBe('BT Score');
+		expect(spec.y.title).toBe('Elo');
 		expect(spec.y.format(1010)).toBe('1,010');
 	});
 });
