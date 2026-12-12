@@ -8,8 +8,11 @@ import { decodeSet, encodeSet, getParam } from '$lib/url-state';
 // `<FilterFacet>` without per-page wrappers.
 export interface FacetFilter {
 	readonly urlParam: string;
+	/** Read it each time (not once): `replace` swaps in a new set. */
 	readonly picked: SvelteSet<string>;
 	readonly allSelected: boolean;
+	/** Make `values` the pick set in one update. */
+	replace(values: Iterable<string>): void;
 	/** Seed `picked` from `?urlParam` if present, else from the full universe. */
 	seed(): void;
 	/** Chip describing the narrowing, or `null` when full universe or empty universe. */
@@ -39,14 +42,25 @@ export interface FacetFilterOptions {
 }
 
 export function createFacetFilter(opts: FacetFilterOptions): FacetFilter {
-	const picked = new SvelteSet<string>();
+	// Bulk changes (seed / reset / prune / select all) swap in a new set
+	// rather than clear + add one by one: every `add` notifies everything that
+	// reads the set (each checkbox, each filtered table), so filling a
+	// thousand-language facet value by value froze the page for ~30 s when
+	// switching between Multilingual versions. Single toggles still mutate.
+	let picked = $state.raw(new SvelteSet<string>());
+	const replace = (values: Iterable<string>) => {
+		picked = new SvelteSet(values);
+	};
 	const isOff = () => {
 		const u = opts.universe();
 		return u.length === 0 || picked.size === u.length;
 	};
 	const facet: FacetFilter = {
 		urlParam: opts.urlParam,
-		picked,
+		get picked() {
+			return picked;
+		},
+		replace,
 		get allSelected() {
 			return picked.size === opts.universe().length;
 		},
@@ -57,14 +71,13 @@ export function createFacetFilter(opts: FacetFilterOptions): FacetFilter {
 			// here, seeding from a URL like ``?mtypes=a,b`` would union with
 			// that pre-seed and silently restore all of `a..e` instead of
 			// just `a,b`.
-			picked.clear();
 			const raw = getParam(opts.urlParam);
 			if (raw !== null) {
 				// eslint-disable-next-line svelte/prefer-svelte-reactivity
 				const present = new Set(opts.universe());
-				for (const v of decodeSet(raw)) if (present.has(v)) picked.add(v);
+				replace(decodeSet(raw).filter((v) => present.has(v)));
 			} else {
-				for (const v of opts.universe()) picked.add(v);
+				replace(opts.universe());
 			}
 		},
 		chip() {
@@ -81,17 +94,17 @@ export function createFacetFilter(opts: FacetFilterOptions): FacetFilter {
 			else picked.add(item);
 		},
 		toggleAll() {
-			if (facet.allSelected) picked.clear();
+			if (facet.allSelected) replace([]);
 			else facet.reset();
 		},
 		reset() {
-			picked.clear();
-			for (const v of opts.universe()) picked.add(v);
+			replace(opts.universe());
 		},
 		prune() {
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity
 			const present = new Set(opts.universe());
-			for (const v of picked) if (!present.has(v)) picked.delete(v);
+			if ([...picked].some((v) => !present.has(v)))
+				replace([...picked].filter((v) => present.has(v)));
 		},
 		urlValue() {
 			if (isOff()) return null;

@@ -1,12 +1,12 @@
 
-1) agree fixed 
-2) I am not sure how to exactly do that (we don't currently have those annotations, would be happy to add them but i think it is another pr). We could do latest, but I am not sure that is worth it.
-3) Yes this is because we know that the models would be at least here with what we have, but agree it is better if they are at the buttom
-4) Yes I agree, did you see my comment on names above? I think this a bit outside of scope here but I agree versions can be factored out and think we need to make vidore v3 and its version compatible (saw that there is a PR on it but haven't looked into it). Outside of scope here and think the fix works without, but agree that it does look especially odd.
-5) Ahh yes that should just be fixed
-6) Hmm I can do you one better, I have now added such that you see the versions on each card sorted with highest first, you can click each but the card give latests (also added a test for what happens when there is a lot of versions, see screenshot). You can also toggle between version in the benchmark menu and there will be a notice if you are not on the latest.
-7) 
-8)  
+[x] 1) agree fixed 
+[x] 2) I am not sure how to exactly do that (we don't currently have those annotations, would be happy to add them but i think it is another pr). We could do latest, but I am not sure that is worth it.
+[x] 3) Yes this is because we know that the models would be at least here with what we have, but agree it is better if they are at the buttom
+[x] 4) Yes I agree, did you see my comment on names above? I think this a bit outside of scope here but I agree versions can be factored out and think we need to make vidore v3 and its version compatible (saw that there is a PR on it but haven't looked into it). Outside of scope here and think the fix works without, but agree that it does look especially odd.
+[ ] 5) Ahh yes that should just be fixed
+[x] 6) Hmm I can do you one better, I have now added such that you see the versions on each card sorted with highest first, you can click each but the card give latests (also added a test for what happens when there is a lot of versions, see screenshot). I think it looks sleek. You can also toggle between version in the benchmark menu and there will be a notice if you are not on the latest. (but yeah we should probably make a new metadata field for version, see 4)
+[x] 7) Yes, now it is a dropdown, but not in the column header, I think it is a lot better
+[ ] 8) Yes added a toggle-able 95% confidence interval 
 
 2.1) Agree converted
 2.2) agree, I now use:
@@ -18,14 +18,13 @@
 
 
 
-4.1) Hmm I have reworked it. Now the explanation of the metric does not appear on task information, but there is a brief discription in the info box and you can then click to learn more, which brings up a view similar to the cite buttom
+[x] 4.1) Hmm I have reworked it. Now the explanation of the metric does not appear on task information, but there is a brief discription in the info box and you can then click to learn more, which brings up a view similar to the cite buttom
 
 hmm seems like it takes quite a while to load and swithc
 
-  progress bar on skeleton loader also seems kinda nonstandard (e.g. when switching leaderboard)
-  also seems like I can't switch back to a previous version while it is loading the current
+progress bar on skeleton loader also seems kinda nonstandard (e.g. when switching leaderboard)
+also seems like I can't switch back to a previous version while it is loading the current
 
-in general we need to improve writing on column header hover
 
 I feel like it takes a second too long to pin -- would be great to optimize this if possible
 

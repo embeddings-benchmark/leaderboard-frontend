@@ -376,8 +376,7 @@ function createFilters() {
 
 	function setAll(key: SetKey, values: readonly string[], checked: boolean) {
 		const f = facetByKey[key];
-		f.picked.clear();
-		if (checked) for (const v of values) f.picked.add(v);
+		f.replace(checked ? values : []);
 		sync();
 	}
 

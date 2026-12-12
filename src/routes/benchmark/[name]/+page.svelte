@@ -483,9 +483,11 @@
 
 			<Tabs tabs={TABS} active={activeTab} onSelect={(id) => (activeTab = id)} />
 
+			<!-- Only over a table that's still shown (recomputing for a language
+			     filter); a benchmark that's loading shows the skeleton alone. -->
 			<ProgressBar
-				active={leaderboard.loading || leaderboard.refetching}
-				label={leaderboard.refetching ? 'Recomputing scores' : 'Loading benchmark'}
+				active={leaderboard.refetching && !!filteredSummary}
+				label="Recomputing scores"
 			/>
 
 			<!-- Search (table tabs), the score every tab ranks by, the size chart's

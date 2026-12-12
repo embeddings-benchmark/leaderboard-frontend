@@ -58,7 +58,7 @@
 		chipLabel: 'Lang',
 		universe: () => LANGUAGES
 	});
-	const languagesPicked = languageFacet.picked;
+	const languagesPicked = $derived(languageFacet.picked);
 	$effect(() => {
 		if (resolved) languageFacet.seed();
 	});
