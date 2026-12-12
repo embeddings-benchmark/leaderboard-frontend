@@ -2,11 +2,15 @@
 import type { PageLoad } from './$types';
 import { loadBenchmarks } from '$lib/data/service';
 import type { Benchmark } from '$lib/types';
+import { isLatestVersion, versionIndex, type VersionIndex } from '$lib/versions';
 
 export const prerender = true;
 
 export interface BenchmarksData {
+	/** One entry per benchmark: the latest of each family of versions. */
 	all: Benchmark[];
+	/** Each family's versions, newest first, by member name. */
+	versions: VersionIndex;
 	modalities: string[];
 	simplifiedTypesPresent: string[];
 	domains: string[];
@@ -23,9 +27,12 @@ const CURATED = [
 ] as const;
 
 async function deriveBenchmarksData(fetchFn?: typeof fetch): Promise<BenchmarksData> {
-	const list = (await loadBenchmarks(fetchFn)).sort((a, b) =>
-		a.displayName.localeCompare(b.displayName)
-	);
+	const catalog = await loadBenchmarks(fetchFn);
+	const versions = versionIndex(catalog);
+	// Older versions have no card of their own: they're on their family's card.
+	const list = catalog
+		.filter((b) => isLatestVersion(b.name, versions))
+		.sort((a, b) => a.displayName.localeCompare(b.displayName));
 	const mods = new Set<string>();
 	const simpTypes = new Set<string>();
 	const doms = new Set<string>();
@@ -39,6 +46,7 @@ async function deriveBenchmarksData(fetchFn?: typeof fetch): Promise<BenchmarksD
 	}
 	return {
 		all: list,
+		versions,
 		modalities: [...mods].sort(),
 		simplifiedTypesPresent: [
 			...CURATED.filter((t) => simpTypes.has(t)),

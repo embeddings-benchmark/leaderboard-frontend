@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -28,6 +29,8 @@
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
+	import History from 'lucide-svelte/icons/history';
+	import { foldVersions } from '$lib/versions';
 	import { experimentLabel, apiUrl, isIconUrl, slug, sortModalities } from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
@@ -55,6 +58,22 @@
 	// Hero accent follows the canonical modality priority
 	// (`video → audio → image → text`) — matches the BenchmarkCard tint
 	// on /benchmarks so a card and its detail page read as the same surface.
+	// Version switcher + older-version notice. `versions` is newest first and
+	// empty for a benchmark with a single version.
+	let versions = $derived(data.versions);
+	let latestVersion = $derived(versions[0]);
+	let currentVersion = $derived(versions.find((v) => v.name === benchmarkName));
+	let onOlderVersion = $derived(!!latestVersion && latestVersion.name !== benchmarkName);
+	// Long lists fold to the newest few plus the open version.
+	let versionsExpanded = $state(false);
+	let foldedVersions = $derived(foldVersions(versions, benchmarkName));
+	let shownVersions = $derived(versionsExpanded ? versions : foldedVersions.shown);
+	// Switching keeps the tab, picked score and filters. The prerender has no
+	// query (and may not read it), so its hrefs gain one on hydration.
+	let versionSearch = $derived(browser ? page.url.search : '');
+	const versionHref = (name: string) =>
+		resolve('/benchmark/[name]', { name: slug(name) }) + versionSearch;
+
 	let accentModality = $derived(sortModalities(benchmark?.modalities)[0] ?? 'text');
 
 	type TabId = 'summary' | 'perf_size' | 'perf_time' | 'perf_task' | 'perf_language' | 'task_info';
@@ -374,18 +393,49 @@
 				<a class="back" href={resolve('/')}>← Back home</a>
 			</section>
 		{:else}
+			{#if onOlderVersion && latestVersion}
+				<p class="older-note">
+					<History size={16} aria-hidden="true" />
+					<span
+						>You're viewing an older version of {benchmark.displayName},
+						<strong>{currentVersion?.label}</strong>. Scores and ranks may differ from the latest.</span
+					>
+					<!-- versionHref resolves the route, then adds the query. -->
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<a href={versionHref(latestVersion.name)}>Go to the latest ({latestVersion.label}) →</a>
+				</p>
+			{/if}
 			<section class="hero panel hero-grid accent-rail" data-modality={accentModality}>
 				<div class="hero-left">
-					<!-- One line: name, exact id, Cite and any newer version. -->
+					<!-- One line: name, version switcher, exact id and Cite. -->
 					<div class="title-row">
 						<h1>{benchmark.displayName}</h1>
+						{#if versions.length > 1}
+							<nav class="versions" aria-label="Versions of {benchmark.displayName}">
+								{#each shownVersions as v (v.name)}
+									<!-- versionHref resolves the route, then adds the query. -->
+									<!-- eslint-disable svelte/no-navigation-without-resolve -->
+									<a
+										href={versionHref(v.name)}
+										aria-current={v.name === benchmarkName ? 'page' : undefined}
+										title={v.name === latestVersion?.name ? 'Latest version' : undefined}
+										>{v.label}</a
+									>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{/each}
+								{#if foldedVersions.hidden > 0}
+									<button
+										type="button"
+										class="versions-toggle"
+										aria-expanded={versionsExpanded}
+										onclick={() => (versionsExpanded = !versionsExpanded)}
+										>{versionsExpanded ? 'Show fewer' : `+${foldedVersions.hidden} more`}</button
+									>
+								{/if}
+							</nav>
+						{/if}
 						<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
 						<CiteBlock kind="benchmark" citation={benchmark.citation} />
-						{#each data.newerVersions as nv (nv.name)}
-							<a class="newer-pill" href={resolve('/benchmark/[name]', { name: slug(nv.name) })}
-								>Newer version: {nv.label} →</a
-							>
-						{/each}
 					</div>
 					<p class="desc">
 						<MarkdownText text={benchmark.description} />
@@ -547,7 +597,7 @@
 	.hero[data-modality] {
 		--card-accent: var(--modality-tint-fg);
 	}
-	/* Name, exact id, Cite and the newer-version link on one line. */
+	/* Name, version switcher, exact id and Cite on one line. */
 	.title-row {
 		display: flex;
 		flex-wrap: wrap;
@@ -563,31 +613,90 @@
 		margin: 0 4px 0 0;
 		color: var(--ink-strong);
 	}
-	/* Superseded benchmark: points at the newer version(s). */
 	/* CopyableId pins itself to the top of flex rows; centre it like Cite. */
 	.title-row :global(.copyable-id) {
 		align-self: center;
 	}
-	.newer-pill {
+	/* Version switcher: newest first, the open version filled. */
+	.versions {
+		display: inline-flex;
+		flex-wrap: wrap;
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		overflow: hidden;
+		background: var(--surface);
+	}
+	.versions a,
+	.versions-toggle {
 		display: inline-flex;
 		align-items: center;
-		box-sizing: border-box;
-		height: 22px;
+		height: 26px;
 		padding: 0 10px;
-		border-radius: 999px;
-		background: var(--primary-soft);
-		font-size: 12px;
+		border-left: 1px solid var(--border);
+		font-size: 13px;
 		font-weight: 600;
-		color: var(--primary-strong);
+		color: var(--text-muted);
 		text-decoration: none;
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
-	.newer-pill:hover {
-		text-decoration: underline;
+	.versions a:first-child {
+		border-left: 0;
 	}
-	.newer-pill:focus-visible {
+	.versions-toggle {
+		border: 0;
+		border-left: 1px solid var(--border);
+		background: var(--surface-muted);
+		font-family: inherit;
+		cursor: pointer;
+	}
+	.versions-toggle:hover {
+		color: var(--primary-strong);
+	}
+	.versions-toggle:focus-visible {
 		outline: 2px solid var(--primary);
-		outline-offset: 2px;
+		outline-offset: -2px;
+	}
+	.versions a:hover {
+		background: var(--surface-muted);
+		color: var(--text);
+	}
+	.versions a[aria-current='page'] {
+		background: var(--primary);
+		color: var(--surface);
+	}
+	.versions a:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
+	/* On an older version: points at the latest. */
+	.older-note {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
+		margin: 0 0 12px;
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--tint-amber-fg) 30%, transparent);
+		border-radius: 10px;
+		background: var(--tint-amber);
+		color: var(--text);
+		font-size: 14px;
+	}
+	/* Shrinks beside the icon instead of wrapping under it. */
+	.older-note > span {
+		flex: 1 1 220px;
+		min-width: 0;
+	}
+	.older-note :global(svg) {
+		flex: none;
+		color: var(--tint-amber-fg);
+	}
+	.older-note a {
+		margin-left: auto;
+		font-weight: 600;
+		color: var(--primary-strong);
+		white-space: nowrap;
 	}
 	.desc {
 		color: var(--text-muted);

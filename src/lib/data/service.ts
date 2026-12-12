@@ -1,6 +1,7 @@
 import { building } from '$app/environment';
 import { resolve } from '$app/paths';
 import { buildSlugIndex, dedupeRows, modelPath, rowId, slug, type SlugIndex } from '$lib/format';
+import { versionIndex, type VersionIndex } from '$lib/versions';
 import { PUBLIC_API_URL } from '$env/static/public';
 import type {
 	Benchmark,
@@ -387,6 +388,35 @@ export function loadSlugIndex(
 	if (!building) {
 		slugIndexes.set(kind, p);
 		p.catch(() => slugIndexes.delete(kind));
+	}
+	return p;
+}
+
+// ── Benchmark versions ───────────────────────────────────────────────────
+// Each benchmark page's version switcher needs its whole family, and only the
+// full catalog knows the older versions. The family index is prerendered at
+// `/versions.json` (a few KB) so pages don't each inline the catalog.
+
+/** Builds the version index from the full catalog. */
+export async function buildVersionIndex(fetchFn?: FetchFn): Promise<VersionIndex> {
+	return versionIndex(await loadBenchmarks(fetchFn));
+}
+
+let versionIndexPromise: Promise<VersionIndex> | undefined;
+
+/**
+ * Reads the prerendered version index; falls back to building it from the
+ * catalog when the file is missing. Not memoized during the build, like
+ * `loadSlugIndex`, so each prerendered page inlines it.
+ */
+export function loadVersionIndex(fetchFn: FetchFn = globalThis.fetch): Promise<VersionIndex> {
+	if (!building && versionIndexPromise) return versionIndexPromise;
+	const p = fetchFn(resolve('/versions.json'))
+		.then((res) => (res.ok ? (res.json() as Promise<VersionIndex>) : Promise.reject(res.status)))
+		.catch(() => buildVersionIndex(fetchFn));
+	if (!building) {
+		versionIndexPromise = p;
+		p.catch(() => (versionIndexPromise = undefined));
 	}
 	return p;
 }

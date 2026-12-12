@@ -63,7 +63,8 @@ async function waitForCatalogue(page: Page) {
 }
 
 async function cardCount(page: Page): Promise<number> {
-	return page.locator('a[href*="/benchmark/"]').count();
+	// One title link per card (version links aside).
+	return page.locator('a.card-main[href*="/benchmark/"]').count();
 }
 
 test.describe('/benchmarks filter URL roundtrip', () => {

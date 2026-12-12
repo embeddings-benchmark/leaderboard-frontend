@@ -270,12 +270,14 @@ const LMEB = makeBenchmark({
 });
 const BRIGHT = makeBenchmark({ name: 'BRIGHT' });
 
-// Dedicated superseded/current pair for the visual tests and the newer-version
-// banner e2e test. Off the menu and used nowhere else, so changes to the other
-// fixtures never move the screenshot baselines. Every field the hero renders
-// is pinned here.
+// Dedicated benchmarks for the version visual tests and e2e tests: a
+// superseded/current pair, a single version, and a family of ten versions
+// (the card folds it). Off the menu and used nowhere else, so changes to the
+// other fixtures never move the screenshot baselines. Every field the hero
+// renders is pinned here.
 const VISUAL_BENCH_FIELDS = {
-	description: 'Fixed description for the newer-version screenshot tests.',
+	displayName: 'VisualBench',
+	description: 'Fixed description for the benchmark-version screenshot tests.',
 	reference: undefined,
 	citation: undefined,
 	icon: undefined,
@@ -292,6 +294,33 @@ const VISUAL_BENCH_V1 = makeBenchmark({
 	newVersion: ['VisualBench(v2)']
 });
 const VISUAL_BENCH_V2 = makeBenchmark({ ...VISUAL_BENCH_FIELDS, name: 'VisualBench(v2)' });
+const VISUAL_SOLO = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualSolo(v1)',
+	displayName: 'VisualSolo'
+});
+// Oldest first; each links to the next.
+const VISUAL_MANY_VERSIONS = [
+	'v1',
+	'v1.1',
+	'v2',
+	'v2.1',
+	'v2.2',
+	'v3',
+	'v3.1',
+	'v3.2',
+	'v3.3',
+	'v3.4'
+];
+const VISUAL_MANY = VISUAL_MANY_VERSIONS.map((v, i) =>
+	makeBenchmark({
+		...VISUAL_BENCH_FIELDS,
+		name: `VisualMany(${v})`,
+		displayName: 'VisualMany',
+		newVersion:
+			i + 1 < VISUAL_MANY_VERSIONS.length ? [`VisualMany(${VISUAL_MANY_VERSIONS[i + 1]})`] : null
+	})
+);
 
 const BEIR = makeBenchmark({ name: 'BEIR' });
 const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
@@ -337,7 +366,9 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		BEIR,
 		NANO_BEIR,
 		VISUAL_BENCH_V1,
-		VISUAL_BENCH_V2
+		VISUAL_BENCH_V2,
+		VISUAL_SOLO,
+		...VISUAL_MANY
 	].map((b) => [b.name, b])
 );
 

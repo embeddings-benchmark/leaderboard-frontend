@@ -48,7 +48,9 @@ Read via `$env/static/public` (build-time inlined):
 
 **Home spotlights:** each `SectionTile` shows two random benchmarks of its menu section (description, model / task counts, modalities, all from the menu payload, so no scores are fetched). The random pick lands after mount (fade-in), so hydration matches the prerendered HTML.
 
-**Benchmark names:** several versions share a display name ("English" is `MTEB(eng, v1)` and `MTEB(eng, v2)`), so cards, tiles and the catalog table add a `.bench-version` tag from `benchmarkVersion()`; prose (newer-version note / banner) uses `benchmarkLabel()` ("English v2"). Don't show the exact name outside the benchmark hero. Benchmark icons from the API are not rendered.
+**Benchmark names:** several versions share a display name ("English" is `MTEB(eng, v1)` and `MTEB(eng, v2)`), so tiles and the catalog table add a `.bench-version` tag from `benchmarkVersion()`; prose uses `benchmarkLabel()` ("English v2"). Don't show the exact name outside the benchmark hero. Benchmark icons from the API are not rendered.
+
+**Benchmark versions:** `$lib/versions.ts` groups benchmarks into families by following `newVersion` links (`versionIndex`, newest first). `/benchmarks` shows one card per family (its latest version) with a "Versions" row of links, folded past five; searching an older version's name finds the card. The benchmark hero has a version switcher (keeps the query) and, on an older version, a notice linking the latest. The page reads the family from the prerendered `/versions.json` (`loadVersionIndex`), not the catalog, which is too big to inline per page.
 
 Components live under `src/lib/components/` — read them before adding new ones. Shared toolbar widgets (`SearchInput`, `SortDirIcon`, `DownloadButton`, `SortHeader`) and floating actions (`ShareUrlButton` bottom-right, `ScrollToTopButton` bottom-left) appear on every overview / detail page.
 
@@ -136,7 +138,8 @@ Overview cards (`/`, `/benchmarks`, `/tasks`, `/models`) share the **accent-rail
 - `.card` is `var(--surface)` with neutral border, `16px 16px 16px 18px` padding (extra left for the rail), 12px gap. **No** top stripe, **no** gradient band.
 - Rail is the shared `.accent-rail` utility (4px wide `::before` reading `--card-accent`). Per-category attribute blocks (`[data-modality]` / `[data-stype]` / `[data-type]`) set `--card-accent` + `--card-tint`. Don't reintroduce per-component `::before` copies.
 - Badges read `--modality-tint` from their **own** `data-modality`, not from the card's `--card-accent` — text/image/audio/video render distinct colors.
-- Layout order: `.card-head` → `.desc` (2-line clamp) → `.stats` (2×2 dl grid) → optional `.newer-note` → `.badges` (`margin-top: auto`).
+- Layout order: `.card-head` → `.desc` (2-line clamp) → `.stats` (2×2 dl grid) → optional `.versions` (benchmark cards) → `.badges` (`margin-top: auto`).
+- Benchmark cards are an `<article>` whose title link stretches over the card (`.card-main::after`), so the version links inside can sit above it; the other cards are a single `<a>`.
 - Hover: `translateY(-1px)`, border tinted by `--card-accent`, `.title` color → `--card-accent`.
 
 Sticky toolbars dock at `top: var(--header-offset, 56px)`, `z-index: 5`, `backdrop-filter: blur(14px) saturate(140%)`. `/benchmark/[name]`'s toolbar is **not** sticky — would collide with `SummaryTable`'s sticky thead.

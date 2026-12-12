@@ -85,13 +85,77 @@ test('benchmark alias route fetches summary with the canonical benchmark name', 
 	);
 });
 
-test('a superseded benchmark points at its newer version', async ({ page }) => {
-	await page.goto('/benchmark/VisualBench-v1/');
-	const newer = page.getByRole('link', { name: /^Newer version: VisualBench\(v2\)/ });
-	await expect(newer).toBeVisible();
-	await newer.click();
-	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v2\/?$/);
-	await expect(page.getByRole('heading', { name: 'VisualBench(v2)' }).first()).toBeVisible();
-	// The current version carries no banner.
-	await expect(page.getByRole('link', { name: /^Newer version:/ })).toHaveCount(0);
+test('an older version shows a notice and a version switcher', async ({ page }) => {
+	await page.goto('/benchmark/VisualBench-v1/?tab=perf_task');
+	const versions = page.getByRole('navigation', { name: 'Versions of VisualBench' });
+	await expect(versions.getByRole('link')).toHaveText(['v2', 'v1']);
+	await expect(versions.getByRole('link', { name: 'v1' })).toHaveAttribute('aria-current', 'page');
+	const latest = page.getByRole('link', { name: 'Go to the latest (v2) →' });
+	await expect(latest).toBeVisible();
+	await latest.click();
+	// Switching keeps the query (the open tab here).
+	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v2\/?\?tab=perf_task$/);
+	await expect(versions.getByRole('link', { name: 'v2' })).toHaveAttribute('aria-current', 'page');
+	// The latest version carries no notice.
+	await expect(page.getByText("You're viewing an older version")).toHaveCount(0);
+	await versions.getByRole('link', { name: 'v1' }).click();
+	await expect(page).toHaveURL(/\/benchmark\/VisualBench-v1\/?\?tab=perf_task$/);
+});
+
+test('a long version list folds, keeping the open version', async ({ page }) => {
+	await page.goto('/benchmark/VisualMany-v2/');
+	const versions = page.getByRole('navigation', { name: 'Versions of VisualMany' });
+	await expect(versions.getByRole('link')).toHaveText(['v3.4', 'v3.3', 'v3.2', 'v3.1', 'v2']);
+	await expect(versions.getByRole('link', { name: 'v2' })).toHaveAttribute('aria-current', 'page');
+	await versions.getByRole('button', { name: '+5 more' }).click();
+	await expect(versions.getByRole('link')).toHaveCount(10);
+	await versions.getByRole('button', { name: 'Show fewer' }).click();
+	await expect(versions.getByRole('link')).toHaveCount(5);
+});
+
+test('a benchmark with one version has no switcher', async ({ page }) => {
+	await page.goto('/benchmark/VisualSolo-v1/');
+	await expect(page.getByRole('heading', { name: 'VisualSolo' }).first()).toBeVisible();
+	await expect(page.getByRole('navigation', { name: /^Versions of/ })).toHaveCount(0);
+});
+
+test.describe('/benchmarks version row', () => {
+	const card = (page: import('@playwright/test').Page, name: string) =>
+		page.locator('article.card').filter({ has: page.getByRole('link', { name, exact: true }) });
+
+	test('one card per benchmark opens the latest; each version opens itself', async ({ page }) => {
+		await page.goto('/benchmarks');
+		const bench = card(page, 'VisualBench');
+		await expect(bench).toHaveCount(1);
+		await expect(bench.getByRole('link', { name: 'VisualBench', exact: true })).toHaveAttribute(
+			'href',
+			/\/benchmark\/VisualBench-v2$/
+		);
+		await expect(bench.getByRole('list').getByRole('link')).toHaveText(['v2', 'v1']);
+		await bench.getByRole('link', { name: 'VisualBench v1' }).click();
+		await expect(page).toHaveURL(/\/benchmark\/VisualBench-v1\/?$/);
+	});
+
+	test('an older version name finds its family card', async ({ page }) => {
+		await page.goto('/benchmarks');
+		await page.getByRole('searchbox', { name: 'Search benchmarks' }).fill('VisualBench(v1)');
+		await expect(page.locator('article.card')).toHaveCount(1);
+		await expect(card(page, 'VisualBench')).toBeVisible();
+	});
+
+	test('many versions fold behind a toggle', async ({ page }) => {
+		await page.goto('/benchmarks');
+		const many = card(page, 'VisualMany');
+		const links = many.getByRole('list').getByRole('link');
+		await expect(links).toHaveText(['v3.4', 'v3.3', 'v3.2', 'v3.1']);
+		const toggle = many.getByRole('button', { name: '+6 more' });
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await toggle.click();
+		await expect(links).toHaveCount(10);
+		await expect(links.last()).toHaveText('v1');
+		await many.getByRole('button', { name: 'Show fewer' }).click();
+		await expect(links).toHaveCount(4);
+		// The toggle doesn't open the card.
+		await expect(page).toHaveURL(/\/benchmarks\/?$/);
+	});
 });
