@@ -282,6 +282,7 @@
 		gap: 8px;
 		min-width: 0;
 		padding: 14px 16px;
+		border: 1px solid color-mix(in srgb, var(--sec-fg) 28%, transparent);
 		border-radius: 10px;
 		background: color-mix(in srgb, var(--sec-tint) 55%, var(--surface));
 		color: inherit;
@@ -331,11 +332,19 @@
 		padding: 0;
 		list-style: none;
 	}
+	.pill-link,
+	.all a {
+		border: 1px solid var(--link);
+		background: color-mix(in srgb, var(--link) 8%, var(--surface));
+	}
+	.pill-link:hover,
+	.all a:hover {
+		background: color-mix(in srgb, var(--link) 15%, var(--surface));
+	}
 	.pill-link {
 		display: inline-flex;
 		padding: 4px 10px;
 		border-radius: 999px;
-		background: var(--surface-muted);
 		font-size: 12px;
 		font-weight: 500;
 		color: var(--text);
@@ -344,7 +353,6 @@
 	}
 	.pill-link:hover {
 		color: var(--primary-strong);
-		background: var(--primary-soft);
 	}
 	.more {
 		padding: 4px 6px;
@@ -375,11 +383,7 @@
 		box-sizing: border-box;
 		padding: 11px 14px;
 		border-radius: 10px;
-		background: var(--surface-muted);
 		text-decoration: none;
-	}
-	.all a:hover {
-		background: color-mix(in srgb, var(--sec-tint) 55%, var(--surface));
 	}
 	.all-name {
 		font-size: 14px;
