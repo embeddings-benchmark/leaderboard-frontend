@@ -264,8 +264,9 @@
 	// Count of fully-evaluated models: `meanTask` is `null` whenever a row is
 	// missing any task cell, so non-null means every task in the benchmark
 	// scored. Used by the Models KPI so partial-coverage rows aren't tallied.
+	// `null` while the scores load, so the hero shows "–" rather than a false 0.
 	let fullyEvaluatedCount = $derived(
-		filteredSummary?.rows.filter((r) => r.meanTask !== null).length ?? 0
+		filteredSummary ? filteredSummary.rows.filter((r) => r.meanTask !== null).length : null
 	);
 
 	// CSV builders for the three downloadable tabs. Wrapped as lazy closures
@@ -478,7 +479,7 @@
 					</div>
 					<div class="kpi">
 						<span class="kpi-label">Models</span>
-						<span class="kpi-value">{fullyEvaluatedCount}</span>
+						<span class="kpi-value">{fullyEvaluatedCount ?? '–'}</span>
 					</div>
 				</div>
 			</section>
@@ -585,6 +586,7 @@
 								summary={filteredSummary}
 								active={activeTab === 'perf_task'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
 							/>
 						</div>
 					{/if}
@@ -597,6 +599,7 @@
 								languages={pickedLanguages}
 								active={activeTab === 'perf_language'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
 								bind:this={perLanguageTab}
 							/>
 						</div>

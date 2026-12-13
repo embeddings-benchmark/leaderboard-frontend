@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BenchmarkSummary, ModelMeta, SummaryRow, TaskMeta } from '$lib/types';
 import {
+	markTies,
+	type ScatterPoint,
 	type ScatterSpec,
 	performanceOverTimePlot,
 	performanceSizePlot,
@@ -91,14 +93,14 @@ describe('performanceSizePlot', () => {
 		expect(pts.get('a')).toMatchObject({ x: 1, y: 60 });
 	});
 
-	it('draws models without an embedding dim as diamonds', () => {
+	it('keeps models without an embedding dim on the chart', () => {
 		// Rerankers (no embedding dim) once vanished from the chart (mteb#5686).
 		const dense = row(1, model('dense', { embeddingDim: 1024 }), 0.7);
 		const reranker = row(2, model('reranker', { embeddingDim: null }), 0.6);
 		const spec = performanceSizePlot(summary([dense, reranker]));
 		const pts = pointsById(spec);
-		expect(pts.get('dense')!.shape).toBe('circle');
-		expect(pts.get('reranker')!.shape).toBe('diamond');
+		expect(pts.has('dense')).toBe(true);
+		expect(pts.has('reranker')).toBe(true);
 		expect(detail(spec, 'reranker', 'Embedding dim')).toBe('—');
 	});
 
@@ -251,5 +253,44 @@ describe('performanceOverTimePlot', () => {
 		expect(spec.frontier.map(([, y]) => y)).toEqual([990, 1010]);
 		expect(spec.y.title).toBe('Elo');
 		expect(spec.y.format(1010)).toBe('1,010');
+	});
+});
+
+describe('markTies', () => {
+	const pt = (
+		id: string,
+		x: number,
+		y: number,
+		ci?: [number, number],
+		frontier = false
+	): ScatterPoint => ({
+		id,
+		name: id,
+		label: id,
+		variant: '',
+		x,
+		y,
+		ci,
+		frontier,
+		pinned: false,
+		details: [] as [string, string][]
+	});
+
+	it('marks off-frontier points whose interval reaches the frontier at their x', () => {
+		const frontier: [number, number][] = [
+			[1, 1000],
+			[10, 1200]
+		];
+		const points = [
+			pt('f1', 1, 1000, [980, 1020], true),
+			pt('f2', 10, 1200, [1180, 1220], true),
+			pt('tied', 5, 980, [950, 1010]), // reaches 1000 (the frontier at x=5)
+			pt('below', 20, 1100, [1080, 1150]), // frontier is 1200 there
+			pt('no-ci', 5, 999)
+		];
+		markTies(points, frontier);
+		expect(points.filter((p) => p.tied).map((p) => p.id)).toEqual(['tied']);
+		expect(points[2].tieY).toBe(1000);
+		expect(points[2].details).toContainEqual(['Frontier', 'Tied (95% interval)']);
 	});
 });

@@ -19,7 +19,10 @@
 	import HeldOutScatter from '$lib/components/HeldOutScatter.svelte';
 	import RadarChart from '$lib/components/RadarChart.svelte';
 	import DotRows, { type DotGroup, type DotSeries } from '$lib/components/DotRows.svelte';
+	import ScoreExplainer from '$lib/components/ScoreExplainer.svelte';
+	import { scoreInfo } from '$lib/score';
 	import ModalityIcon from '$lib/components/ModalityIcon.svelte';
+	import OnThisPage from '$lib/components/OnThisPage.svelte';
 	import OpennessHoverPortal from '$lib/components/OpennessHoverPortal.svelte';
 	import TaskHoverPortal from '$lib/components/TaskHoverPortal.svelte';
 	import { fmtMetric } from '$lib/metric';
@@ -52,6 +55,7 @@
 		sortModalities
 	} from '$lib/format';
 	import { opennessDimensions, opennessScore, OPENNESS_DIMENSIONS } from '$lib/openness';
+	import { taskTypesFor } from '$lib/ranking';
 	import { updateUrl } from '$lib/url-state';
 	import {
 		benchCell,
@@ -168,6 +172,10 @@
 		void summaryVersion;
 		return failed.has(name) && !summaries.has(name);
 	}
+	// The Elo axis tip's "Learn more" (same dialog as the benchmark page).
+	let eloExplainer = $state<ScoreExplainer>();
+	// The sections' container, for the "On this page" list.
+	let sectionsRoot = $state<HTMLElement>();
 	const byModelCache = new WeakMap<BenchmarkSummary, Map<string, SummaryRow>>();
 	function byModel(s: BenchmarkSummary): Map<string, SummaryRow> {
 		let m = byModelCache.get(s);
@@ -588,6 +596,17 @@
 			models: scores.map((s) => (s ? languageExtremes(s, field, shared, 5) : null))
 		};
 	});
+	/** Mean of `row`'s scores on `tasks`, or `undefined` unless it has them all. */
+	function strictTaskMean(row: SummaryRow | undefined, tasks: string[]): number | undefined {
+		if (!row || tasks.length === 0) return undefined;
+		let sum = 0;
+		for (const t of tasks) {
+			const v = row.scoresByTask[t];
+			if (typeof v !== 'number') return undefined;
+			sum += v;
+		}
+		return sum / tasks.length;
+	}
 	let typeGroups = $derived.by<DotGroup[]>(() => {
 		const s = typesSummary;
 		if (!s) return [];
@@ -596,26 +615,31 @@
 		return [
 			{
 				title: '',
-				rows: s.taskTypes.map((tt) => {
-					const vals = runs.map((r) => r?.scoresByTaskType?.[tt]);
-					const n = s.tasksMeta.filter((t) => t.type === tt).length;
-					return {
-						key: tt,
-						label: humanizeType(tt),
-						sub: `${n} ${n === 1 ? 'task' : 'tasks'}`,
-						note: 'Not evaluated',
-						values: vals.map((v, i) =>
-							typeof v === 'number'
-								? {
-										v: v * 100,
-										title: `${picks[i].label}: ${(v * 100).toFixed(1)}`,
-										short: (v * 100).toFixed(1),
-										details: [['Mean score', (v * 100).toFixed(1)]]
-									}
-								: null
-						)
-					};
-				})
+				// From the tasks when the summary has no per-type results (ViDoRe
+				// v3), averaging each model's task scores of the type instead.
+				rows: (s.taskTypes.length ? s.taskTypes : [...taskTypesFor(s.tasksMeta)].sort()).map(
+					(tt) => {
+						const ofType = s.tasksMeta.filter((t) => t.type === tt).map((t) => t.name);
+						const vals = runs.map((r) => r?.scoresByTaskType?.[tt] ?? strictTaskMean(r, ofType));
+						const n = ofType.length;
+						return {
+							key: tt,
+							label: humanizeType(tt),
+							sub: `${n} ${n === 1 ? 'task' : 'tasks'}`,
+							note: 'Not evaluated',
+							values: vals.map((v, i) =>
+								typeof v === 'number'
+									? {
+											v: v * 100,
+											title: `${picks[i].label}: ${(v * 100).toFixed(1)}`,
+											short: (v * 100).toFixed(1),
+											details: [['Mean score', (v * 100).toFixed(1)]]
+										}
+									: null
+							)
+						};
+					}
+				)
 			}
 		];
 	});
@@ -923,444 +947,466 @@
 			<p>Use “+ Add model” above. You can compare up to four at a time.</p>
 		</section>
 	{:else}
-		<!-- Specs, compact; the full table is at the bottom. -->
-		<section class="specs" style:--n={picks.length} aria-label="Compared models">
-			{#each picks as p (p.id)}
-				{@const m = p.meta}
-				<!-- Same card shape as the overview pages: surface card + accent rail
-				     in the model's series colour. -->
-				<article class="spec accent-rail" style:--card-accent={p.color}>
-					<a
-						class="spec-title"
-						href={resolve('/models/[...name=modelName]', { name: modelPath(baseModelName(p.id)) })}
-					>
-						<span class="spec-org">{m?.org ?? ''}</span>
-						<span class="spec-name">{p.label}</span>
-					</a>
-					<dl class="spec-stats">
-						<div>
-							<dt>Parameters</dt>
-							<dd>{fmtParamsCompact(m?.totalParamsB, ' ')}</dd>
+		<!-- Sections + an "On this page" column on wide screens (mteb docs style). -->
+		<div class="cmp-layout">
+			<div class="cmp-main" bind:this={sectionsRoot}>
+				<!-- Specs, compact; the full table is at the bottom. -->
+				<section class="specs" style:--n={picks.length} aria-label="Compared models">
+					{#each picks as p (p.id)}
+						{@const m = p.meta}
+						<!-- Same card shape as the overview pages: surface card + accent rail
+						     in the model's series colour. -->
+						<article class="spec accent-rail" style:--card-accent={p.color}>
+							<a
+								class="spec-title"
+								href={resolve('/models/[...name=modelName]', {
+									name: modelPath(baseModelName(p.id))
+								})}
+							>
+								<span class="spec-org">{m?.org ?? ''}</span>
+								<span class="spec-name">{p.label}</span>
+							</a>
+							<dl class="spec-stats">
+								<div>
+									<dt>Parameters</dt>
+									<dd>{fmtParamsCompact(m?.totalParamsB, ' ')}</dd>
+								</div>
+								<div>
+									<dt>Dimension</dt>
+									<dd>{m?.embeddingDim ? m.embeddingDim.toLocaleString() : '—'}</dd>
+								</div>
+								<div>
+									<dt>Max tokens</dt>
+									<dd>{m?.maxTokens ? m.maxTokens.toLocaleString() : '—'}</dd>
+								</div>
+								<div>
+									<dt>Released</dt>
+									<dd>{m?.releaseDate ? m.releaseDate.slice(0, 7) : '—'}</dd>
+								</div>
+								<div>
+									<dt>License</dt>
+									<dd title={m?.license ?? undefined}>{m?.license ?? '—'}</dd>
+								</div>
+								{#if m && opennessScore(m) !== null}
+									<div>
+										<dt>Openness</dt>
+										<dd>
+											<!-- Hover or focus shows the per-dimension breakdown; the meter's
+											     own `role="img"` label names the dimensions. -->
+											<button
+												type="button"
+												class="openness-trigger"
+												onpointerenter={(e) => opennessTip?.showFor(e.currentTarget, m)}
+												onpointerleave={() => opennessTip?.hide()}
+												onfocus={(e) => opennessTip?.showFor(e.currentTarget, m)}
+												onblur={() => opennessTip?.hide()}
+												onkeydown={(e) => e.key === 'Escape' && opennessTip?.hide()}
+											>
+												<OpennessMeter model={m} compact />
+											</button>
+										</dd>
+									</div>
+								{/if}
+							</dl>
+							<span class="mods">
+								{#each sortModalities(m?.modalities ?? ['text']) as mod (mod)}
+									<span class="badge modality-tint" data-modality={mod}>
+										<ModalityIcon modality={mod} size={12} /><span>{mod}</span>
+									</span>
+								{/each}
+							</span>
+						</article>
+					{/each}
+				</section>
+
+				<section class="cmp-section">
+					<div class="section-head-row">
+						<h2 id="across-benchmarks" data-toc>Across benchmarks</h2>
+						{@render benchControls()}
+					</div>
+					<p class="cmp-sub">Elo per benchmark with its 95% interval.</p>
+					{@render legend()}
+					<DotRows
+						{series}
+						groups={benchGroups}
+						domain={btDomain}
+						ticks={niceTicks(btDomain)}
+						format={fmtBt}
+						axisLabel="Elo"
+						axisInfo={scoreInfo('btScore')}
+						onAxisLearnMore={() => eloExplainer?.open()}
+						valueLabel="Elo (95% interval) · rank"
+						sideTitle="Zero-shot"
+						sideInfo="Share of the benchmark's tasks the model was not trained on. 100% means fully zero-shot. ?: the model doesn't declare its training data. —: no score."
+						onRemove={removeBenchmark}
+						ariaLabel="Elo per benchmark for each compared model"
+					/>
+				</section>
+
+				{#if heldOutOptions.length}
+					<section class="cmp-section">
+						<div class="section-head-row">
+							<h2 id="public-private" data-toc>Public vs. private tasks</h2>
+							<label class="focus-select">
+								<span class="sr-only">Benchmark with held-out tasks</span>
+								<select
+									class="score-picker"
+									value={heldOutShown}
+									onchange={(e) => (heldOutName = e.currentTarget.value)}
+								>
+									{#each heldOutOptions as b (b.name)}
+										<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+									{/each}
+								</select>
+							</label>
 						</div>
-						<div>
-							<dt>Dimension</dt>
-							<dd>{m?.embeddingDim ? m.embeddingDim.toLocaleString() : '—'}</dd>
-						</div>
-						<div>
-							<dt>Max tokens</dt>
-							<dd>{m?.maxTokens ? m.maxTokens.toLocaleString() : '—'}</dd>
-						</div>
-						<div>
-							<dt>Released</dt>
-							<dd>{m?.releaseDate ? m.releaseDate.slice(0, 7) : '—'}</dd>
-						</div>
-						<div>
-							<dt>License</dt>
-							<dd title={m?.license ?? undefined}>{m?.license ?? '—'}</dd>
-						</div>
-						{#if m && opennessScore(m) !== null}
-							<div>
-								<dt>Openness</dt>
-								<dd>
-									<!-- Hover or focus shows the per-dimension breakdown; the meter's
-									     own `role="img"` label names the dimensions. -->
-									<button
-										type="button"
-										class="openness-trigger"
-										onpointerenter={(e) => opennessTip?.showFor(e.currentTarget, m)}
-										onpointerleave={() => opennessTip?.hide()}
-										onfocus={(e) => opennessTip?.showFor(e.currentTarget, m)}
-										onblur={() => opennessTip?.hide()}
-										onkeydown={(e) => e.key === 'Escape' && opennessTip?.hide()}
-									>
-										<OpennessMeter model={m} compact />
-									</button>
-								</dd>
+						{#if !heldOut}
+							<p class="cmp-sub">Loading…</p>
+						{:else if !heldOut.fit}
+							<p class="cmp-sub">
+								Too few models with scores on both the public and the private tasks.
+							</p>
+						{:else}
+							<p class="cmp-sub">
+								Every other model in grey. Above the line: better on public tasks than the private
+								score predicts, which can point to training on public data.
+							</p>
+							<div class="held-out-row">
+								<HeldOutScatter
+									fit={heldOut.fit}
+									highlights={heldOut.highlights}
+									metric={heldOut.metric}
+									ariaLabel="Public vs. held-out score on {heldOutLabel}, every model"
+								/>
+								<ul class="held-out-list">
+									{#each picks as p, i (p.id)}
+										{@const v = heldOut.models[i]}
+										<li style:--c={p.color}>
+											<span class="col-head"><span class="dot"></span>{p.label}</span>
+											{#if v}
+												<span
+													class="off"
+													title="Public-task score (0–100) minus what the line predicts from the private-task score"
+												>
+													{(v.off >= 0 ? '+' : '−') + Math.abs(v.off).toFixed(1)}
+													<span>points from the line</span>
+												</span>
+											{:else}
+												<span class="muted">Not evaluated</span>
+											{/if}
+										</li>
+									{/each}
+								</ul>
 							</div>
 						{/if}
-					</dl>
-					<span class="mods">
-						{#each sortModalities(m?.modalities ?? ['text']) as mod (mod)}
-							<span class="badge modality-tint" data-modality={mod}>
-								<ModalityIcon modality={mod} size={12} /><span>{mod}</span>
-							</span>
-						{/each}
-					</span>
-				</article>
-			{/each}
-		</section>
-
-		<section class="cmp-section">
-			<div class="section-head-row">
-				<h2>Across benchmarks</h2>
-				{@render benchControls()}
-			</div>
-			<p class="cmp-sub">Elo per benchmark with its 95% interval.</p>
-			{@render legend()}
-			<DotRows
-				{series}
-				groups={benchGroups}
-				domain={btDomain}
-				ticks={niceTicks(btDomain)}
-				format={fmtBt}
-				axisLabel="Elo"
-				axisInfo="Elo rating (from a Bradley-Terry fit): how often a model beats the others on the benchmark's tasks, on a scale where 1,000 is the average over every model evaluated on it, including partly evaluated ones, so fully evaluated models usually score above 1,000. Bars are 95% intervals."
-				valueLabel="Elo (95% interval) · rank"
-				sideTitle="Zero-shot"
-				sideInfo="Share of the benchmark's tasks the model was not trained on. 100% means fully zero-shot. ?: the model doesn't declare its training data. —: no score."
-				onRemove={removeBenchmark}
-				ariaLabel="Elo per benchmark for each compared model"
-			/>
-		</section>
-
-		{#if heldOutOptions.length}
-			<section class="cmp-section">
-				<div class="section-head-row">
-					<h2>Public vs. private tasks</h2>
-					<label class="focus-select">
-						<span class="sr-only">Benchmark with held-out tasks</span>
-						<select
-							class="score-picker"
-							value={heldOutShown}
-							onchange={(e) => (heldOutName = e.currentTarget.value)}
-						>
-							{#each heldOutOptions as b (b.name)}
-								<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
-							{/each}
-						</select>
-					</label>
-				</div>
-				{#if !heldOut}
-					<p class="cmp-sub">Loading…</p>
-				{:else if !heldOut.fit}
-					<p class="cmp-sub">
-						Too few models with scores on both the public and the private tasks.
-					</p>
-				{:else}
-					<p class="cmp-sub">
-						Every other model in grey. Above the line: better on public tasks than the private score
-						predicts, which can point to training on public data.
-					</p>
-					<div class="held-out-row">
-						<HeldOutScatter
-							fit={heldOut.fit}
-							highlights={heldOut.highlights}
-							metric={heldOut.metric}
-							ariaLabel="Public vs. held-out score on {heldOutLabel}, every model"
-						/>
-						<ul class="held-out-list">
-							{#each picks as p, i (p.id)}
-								{@const v = heldOut.models[i]}
-								<li style:--c={p.color}>
-									<span class="col-head"><span class="dot"></span>{p.label}</span>
-									{#if v}
-										<span class="off">
-											{(v.off >= 0 ? '+' : '−') + Math.abs(v.off).toFixed(1)}
-											<span>from the line</span>
-										</span>
-									{:else}
-										<span class="muted">Not evaluated</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
+					</section>
 				{/if}
-			</section>
-		{/if}
 
-		<section class="cmp-section">
-			<div class="section-head-row">
-				<h2>Languages</h2>
-				<label class="focus-select">
-					<span class="sr-only">Benchmark for languages</span>
-					<select class="score-picker" bind:value={focus}>
-						{#each focusOptions as b (b.name)}
-							<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
-						{/each}
-					</select>
-				</label>
-			</div>
-			{#if !languages}
-				<p class="cmp-sub">Loading…</p>
-			{:else if languages.count < 4}
-				<p class="cmp-sub">Too few languages with scores for every model.</p>
-			{:else}
-				<p class="cmp-sub">Relative performance per language.</p>
-				<div class="cols" style:--n={picks.length}>
-					{#each picks as p, i (p.id)}
-						{@const x = languages.models[i]}
-						<div class="col">
-							<span class="col-head" style:--c={p.color}><span class="dot"></span>{p.label}</span>
-							{#if x}
-								<span class="eyebrow">Relatively strongest</span>
-								{#each x.strongest as st (st.language)}
-									{@render langRow(st, p)}
-								{/each}
-								<span class="eyebrow">Relatively weakest</span>
-								{#each x.weakest as st (st.language)}
-									{@render langRow(st, p)}
-								{/each}
-							{:else}
-								<span class="muted">Not evaluated.</span>
-							{/if}
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</section>
-
-		<!-- Two smaller charts side by side; they stack on narrow screens. -->
-		<div class="pair">
-			<section class="cmp-section">
-				<div class="section-head-row">
-					<h2>Task types</h2>
-					<label class="focus-select">
-						<span class="sr-only">Benchmark for task types</span>
-						<select class="score-picker" bind:value={typesName}>
-							{#each typesOptions as b (b.name)}
-								<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
-							{/each}
-						</select>
-					</label>
-				</div>
-				<p class="cmp-sub">Mean score per task type.</p>
-				{@render legend()}
-				<div class="chart-box">
-					{#if !typesSummary}
-						<p class="cmp-sub">Loading…</p>
-					{:else if typeGroups[0].rows.length >= 3}
-						<!-- A radar needs three spokes; fewer task types fall back to dot rows. -->
-						<RadarChart
-							axes={typeGroups[0].rows.map((r) => ({ key: r.key, label: r.label }))}
-							series={picks.map((p, i) => ({
-								id: p.id,
-								label: p.label,
-								color: p.color,
-								values: typeGroups[0].rows.map((r) => r.values[i]?.v ?? null)
-							}))}
-							domain={typeDomain}
-							rings={niceTicks(typeDomain, 4).filter((t) => t > typeDomain[0])}
-							size={420}
-							ariaLabel="Mean score per task type for each compared model"
-						/>
-					{:else}
-						<DotRows
-							{series}
-							groups={typeGroups}
-							domain={typeDomain}
-							ticks={niceTicks(typeDomain, 6)}
-							format={(v) => String(v)}
-							axisLabel="Mean score"
-							valueLabel="Mean score"
-							ariaLabel="Mean score per task type for each compared model"
-						/>
-					{/if}
-				</div>
-			</section>
-			{#if longContext && longContext.lengths.length}
 				<section class="cmp-section">
-					<!-- Same head-row height as Task types (which has a picker), so the charts line up. -->
-					<div class="section-head-row"><h2>Long-context retrieval</h2></div>
-					<p class="cmp-sub">
-						Needle and passkey retrieval from
-						<a href={resolve('/benchmark/[name]', { name: slug('LongEmbed') })}>LongEmbed</a> by document
-						length. ★: max tokens.
-					</p>
-					{@render legend()}
-					<div class="chart-box">
-						{#if longContext.lines.length}
-							<ContextLengthChart
-								lengths={longContext.lengths}
-								lines={longContext.lines}
-								metric={longContext.metric}
-								height={380}
-								ariaLabel="Score by context length for each compared model"
-							/>
-						{/if}
+					<div class="section-head-row">
+						<h2 id="languages" data-toc>Languages</h2>
+						<label class="focus-select">
+							<span class="sr-only">Benchmark for languages</span>
+							<select class="score-picker" bind:value={focus}>
+								{#each focusOptions as b (b.name)}
+									<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+								{/each}
+							</select>
+						</label>
 					</div>
-					{#if longContext.missing.length}
-						<p class="cmp-sub muted">Not evaluated: {longContext.missing.join(', ')}.</p>
+					{#if !languages}
+						<p class="cmp-sub">Loading…</p>
+					{:else if languages.count < 4}
+						<p class="cmp-sub">Too few languages with scores for every model.</p>
+					{:else}
+						<p class="cmp-sub">Relative performance per language.</p>
+						<div class="cols" style:--n={picks.length}>
+							{#each picks as p, i (p.id)}
+								{@const x = languages.models[i]}
+								<div class="col">
+									<span class="col-head" style:--c={p.color}
+										><span class="dot"></span>{p.label}</span
+									>
+									{#if x}
+										<span class="eyebrow">Relatively strongest</span>
+										{#each x.strongest as st (st.language)}
+											{@render langRow(st, p)}
+										{/each}
+										<span class="eyebrow">Relatively weakest</span>
+										{#each x.weakest as st (st.language)}
+											{@render langRow(st, p)}
+										{/each}
+									{:else}
+										<span class="muted">Not evaluated.</span>
+									{/if}
+								</div>
+							{/each}
+						</div>
 					{/if}
 				</section>
-			{/if}
-		</div>
 
-		<section class="cmp-section">
-			<div class="section-head-row">
-				<h2>Selected tasks</h2>
-				<div class="section-controls" bind:this={taskPickerRoot}>
-					{#if customTasks}
-						<button type="button" class="link-btn" onclick={() => (customTasks = null)}
-							>Reset</button
-						>
-					{/if}
-					{#if taskList.length < MAX_TASKS}
-						<button
-							type="button"
-							class="add-btn"
-							onclick={() => (taskPickerOpen = !taskPickerOpen)}
-							aria-expanded={taskPickerOpen}>+ Add task</button
-						>
-					{/if}
-					{#if taskPickerOpen}
-						<div class="picker-panel panel right" role="dialog" aria-label="Pick task">
-							<input
-								type="search"
-								class="picker-search input-text"
-								placeholder="Search tasks…"
-								bind:value={taskPickerQuery}
-							/>
-							<div class="picker-list">
-								{#each taskCandidates as t (t.name)}
-									{@const isOn = taskList.includes(t.name)}
-									<button
-										type="button"
-										class="picker-row"
-										class:on={isOn}
-										aria-pressed={isOn}
-										onclick={() => toggleTask(t.name)}
-									>
-										<span class="picker-name">{t.name}</span>
-										<span class="picker-score">{humanizeType(t.type)}</span>
-										<span class="picker-check">{isOn ? '✓' : ''}</span>
-									</button>
-								{/each}
-								{#if taskCandidates.length === 0}
-									<p class="picker-empty">No matches.</p>
+				<!-- Two smaller charts side by side; they stack on narrow screens. -->
+				<div class="pair">
+					<section class="cmp-section">
+						<div class="section-head-row">
+							<h2 id="task-types" data-toc>Task types</h2>
+							<label class="focus-select">
+								<span class="sr-only">Benchmark for task types</span>
+								<select class="score-picker" bind:value={typesName}>
+									{#each typesOptions as b (b.name)}
+										<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+									{/each}
+								</select>
+							</label>
+						</div>
+						<p class="cmp-sub">Mean score per task type.</p>
+						{@render legend()}
+						<div class="chart-box">
+							{#if !typesSummary}
+								<p class="cmp-sub">Loading…</p>
+							{:else if typeGroups[0].rows.length >= 3}
+								<!-- A radar needs three spokes; fewer task types fall back to dot rows. -->
+								<RadarChart
+									axes={typeGroups[0].rows.map((r) => ({ key: r.key, label: r.label }))}
+									series={picks.map((p, i) => ({
+										id: p.id,
+										label: p.label,
+										color: p.color,
+										values: typeGroups[0].rows.map((r) => r.values[i]?.v ?? null)
+									}))}
+									domain={typeDomain}
+									rings={niceTicks(typeDomain, 4).filter((t) => t > typeDomain[0])}
+									size={420}
+									ariaLabel="Mean score per task type for each compared model"
+								/>
+							{:else}
+								<DotRows
+									{series}
+									groups={typeGroups}
+									domain={typeDomain}
+									ticks={niceTicks(typeDomain, 6)}
+									format={(v) => String(v)}
+									axisLabel="Mean score"
+									valueLabel="Mean score"
+									ariaLabel="Mean score per task type for each compared model"
+								/>
+							{/if}
+						</div>
+					</section>
+					{#if longContext && longContext.lengths.length}
+						<section class="cmp-section">
+							<!-- Same head-row height as Task types (which has a picker), so the charts line up. -->
+							<div class="section-head-row">
+								<h2 id="long-context" data-toc>Long-context retrieval</h2>
+							</div>
+							<p class="cmp-sub">
+								Needle and passkey retrieval from
+								<a href={resolve('/benchmark/[name]', { name: slug('LongEmbed') })}>LongEmbed</a> by document
+								length. ★: max tokens.
+							</p>
+							{@render legend()}
+							<div class="chart-box">
+								{#if longContext.lines.length}
+									<ContextLengthChart
+										lengths={longContext.lengths}
+										lines={longContext.lines}
+										metric={longContext.metric}
+										height={380}
+										ariaLabel="Score by context length for each compared model"
+									/>
 								{/if}
 							</div>
-						</div>
+							{#if longContext.missing.length}
+								<p class="cmp-sub muted">Not evaluated: {longContext.missing.join(', ')}.</p>
+							{/if}
+						</section>
 					{/if}
 				</div>
-			</div>
-			<p class="cmp-sub">Main score per task. ⚠: trained on that task.</p>
-			{#if taskRows.length}
-				<div
-					class="cmp-grid"
-					role="table"
-					aria-label="Main score per selected task"
-					style:grid-template-columns={`${cols} 22px`}
-				>
-					{@render modelHead('Task', true)}
-					{#each taskRows as t (t.name)}
-						{@const known = t.scores.filter((v): v is number => v !== undefined)}
-						{@const best = known.length ? Math.max(...known) : null}
-						<div class="trow task-row" role="row">
-							<div class="rl" role="rowheader">
-								<a
-									class="task-link"
-									href={resolve('/tasks/[name]', { name: slug(t.name) })}
-									onpointerenter={(e) => taskTip?.showFor(e.currentTarget, t.name, t.meta)}
-									onpointerleave={() => taskTip?.hide()}
-									onfocus={(e) => taskTip?.showFor(e.currentTarget, t.name, t.meta)}
-									onblur={() => taskTip?.hide()}>{t.name}</a
+
+				<section class="cmp-section">
+					<div class="section-head-row">
+						<h2 id="selected-tasks" data-toc>Selected tasks</h2>
+						<div class="section-controls" bind:this={taskPickerRoot}>
+							{#if customTasks}
+								<button type="button" class="link-btn" onclick={() => (customTasks = null)}
+									>Reset</button
 								>
-								{#if t.meta?.type}<span class="rl-sub">{humanizeType(t.meta.type)}</span>{/if}
-							</div>
-							{#each t.scores as v, i (picks[i].id)}
-								<div
-									class="rv"
-									role="cell"
-									class:winner={v !== undefined && v === best && picks.length > 1}
-									class:muted={t.loading || t.failed}
-								>
-									{#if t.loading}…{:else if t.failed && i === 0}Couldn't load{:else}{v !== undefined
-											? (v * 100).toFixed(1)
-											: '—'}{/if}
-									{#if t.trainedOn[i]}
-										<span class="trained" title="{picks[i].label} was trained on this task"
-											><span aria-hidden="true">⚠</span><span class="sr-only"
-												>(trained on this task)</span
-											></span
-										>
-									{/if}
-								</div>
-							{/each}
-							<div class="rv" role="cell">
+							{/if}
+							{#if taskList.length < MAX_TASKS}
 								<button
 									type="button"
-									class="row-x"
-									onclick={() => toggleTask(t.name)}
-									aria-label="Remove {t.name}"
-									title="Remove {t.name}">×</button
+									class="add-btn"
+									onclick={() => (taskPickerOpen = !taskPickerOpen)}
+									aria-expanded={taskPickerOpen}>+ Add task</button
 								>
-							</div>
+							{/if}
+							{#if taskPickerOpen}
+								<div class="picker-panel panel right" role="dialog" aria-label="Pick task">
+									<input
+										type="search"
+										class="picker-search input-text"
+										placeholder="Search tasks…"
+										bind:value={taskPickerQuery}
+									/>
+									<div class="picker-list">
+										{#each taskCandidates as t (t.name)}
+											{@const isOn = taskList.includes(t.name)}
+											<button
+												type="button"
+												class="picker-row"
+												class:on={isOn}
+												aria-pressed={isOn}
+												onclick={() => toggleTask(t.name)}
+											>
+												<span class="picker-name">{t.name}</span>
+												<span class="picker-score">{humanizeType(t.type)}</span>
+												<span class="picker-check">{isOn ? '✓' : ''}</span>
+											</button>
+										{/each}
+										{#if taskCandidates.length === 0}
+											<p class="picker-empty">No matches.</p>
+										{/if}
+									</div>
+								</div>
+							{/if}
 						</div>
-					{/each}
-				</div>
-			{:else}
-				<p class="cmp-sub muted">No tasks selected.</p>
-			{/if}
-		</section>
-
-		<section class="cmp-section">
-			<h2>Model details</h2>
-			<div
-				class="cmp-grid center"
-				role="table"
-				aria-label="Model details"
-				style:grid-template-columns={cols}
-			>
-				{@render modelHead('')}
-				{@render detailRow('Total parameters', (p) => fmtParamsCompact(p.meta?.totalParamsB, ' '))}
-				{@render detailRow('Active parameters', (p) =>
-					fmtParamsCompact(p.meta?.activeParamsB, ' ')
-				)}
-				{@render detailRow('Embedding dimension', (p) =>
-					p.meta?.embeddingDim ? p.meta.embeddingDim.toLocaleString() : '—'
-				)}
-				{@render detailRow('Max tokens', (p) =>
-					p.meta?.maxTokens ? p.meta.maxTokens.toLocaleString() : '—'
-				)}
-				{@render detailRow('Release date', (p) => p.meta?.releaseDate ?? '—')}
-				{@render detailRow('License', (p) => p.meta?.license ?? '—')}
-				<div class="trow" role="row">
-					<div class="rl" role="rowheader">Modalities</div>
-					{#each picks as p (p.id)}
-						{@const mods = p.meta?.modalities ?? ['text']}
-						<div class="rv" role="cell">
-							<span class="sr-only">{modalityList(mods)}</span>
-							{#each ALL_MODALITIES as mod (mod)}
-								{@const on = mods.includes(mod)}
-								<span
-									class="mod-chip"
-									class:off={!on}
-									aria-hidden="true"
-									title={on ? mod : `${mod}: not supported`}
-									><ModalityIcon modality={mod} size={16} /></span
-								>
-							{/each}
-						</div>
-					{/each}
-				</div>
-				{@render detailRow('Languages', (p) => {
-					const n = p.meta?.languages?.length ?? 0;
-					return n > 1 ? `${n} languages` : n === 1 ? (p.meta?.languages?.[0] ?? '—') : '—';
-				})}
-				{#if picks.some((p) => p.meta && opennessScore(p.meta) !== null)}
-					{#each OPENNESS_DIMENSIONS as dim, di (dim.id)}
-						<div class="trow" role="row">
-							<div class="rl" role="rowheader">{dim.label}</div>
-							{#each picks as p (p.id)}
-								{@const known = !!p.meta && opennessScore(p.meta) !== null}
-								{@const open = known && p.meta ? opennessDimensions(p.meta)[di].open : false}
-								<div class="rv mark" role="cell" class:on={open}>
-									{#if !known}<span class="muted">—</span>{:else if open}<Check
-											size={15}
-											aria-hidden="true"
-										/><span class="sr-only">yes</span>{:else}<X size={15} aria-hidden="true" /><span
-											class="sr-only">no</span
-										>{/if}
+					</div>
+					<p class="cmp-sub">Main score per task. ⚠: trained on that task.</p>
+					{#if taskRows.length}
+						<div
+							class="cmp-grid"
+							role="table"
+							aria-label="Main score per selected task"
+							style:grid-template-columns={`${cols} 22px`}
+						>
+							{@render modelHead('Task', true)}
+							{#each taskRows as t (t.name)}
+								{@const known = t.scores.filter((v): v is number => v !== undefined)}
+								{@const best = known.length ? Math.max(...known) : null}
+								<div class="trow task-row" role="row">
+									<div class="rl" role="rowheader">
+										<a
+											class="task-link"
+											href={resolve('/tasks/[name]', { name: slug(t.name) })}
+											onpointerenter={(e) => taskTip?.showFor(e.currentTarget, t.name, t.meta)}
+											onpointerleave={() => taskTip?.hide()}
+											onfocus={(e) => taskTip?.showFor(e.currentTarget, t.name, t.meta)}
+											onblur={() => taskTip?.hide()}>{t.name}</a
+										>
+										{#if t.meta?.type}<span class="rl-sub">{humanizeType(t.meta.type)}</span>{/if}
+									</div>
+									{#each t.scores as v, i (picks[i].id)}
+										<div
+											class="rv"
+											role="cell"
+											class:winner={v !== undefined && v === best && picks.length > 1}
+											class:muted={t.loading || t.failed}
+										>
+											{#if t.loading}…{:else if t.failed && i === 0}Couldn't load{:else}{v !==
+												undefined
+													? (v * 100).toFixed(1)
+													: '—'}{/if}
+											{#if t.trainedOn[i]}
+												<span class="trained" title="{picks[i].label} was trained on this task"
+													><span aria-hidden="true">⚠</span><span class="sr-only"
+														>(trained on this task)</span
+													></span
+												>
+											{/if}
+										</div>
+									{/each}
+									<div class="rv" role="cell">
+										<button
+											type="button"
+											class="row-x"
+											onclick={() => toggleTask(t.name)}
+											aria-label="Remove {t.name}"
+											title="Remove {t.name}">×</button
+										>
+									</div>
 								</div>
 							{/each}
 						</div>
-					{/each}
-				{/if}
+					{:else}
+						<p class="cmp-sub muted">No tasks selected.</p>
+					{/if}
+				</section>
+
+				<section class="cmp-section">
+					<h2 id="model-details" data-toc>Model details</h2>
+					<div
+						class="cmp-grid center"
+						role="table"
+						aria-label="Model details"
+						style:grid-template-columns={cols}
+					>
+						{@render modelHead('')}
+						{@render detailRow('Total parameters', (p) =>
+							fmtParamsCompact(p.meta?.totalParamsB, ' ')
+						)}
+						{@render detailRow('Active parameters', (p) =>
+							fmtParamsCompact(p.meta?.activeParamsB, ' ')
+						)}
+						{@render detailRow('Embedding dimension', (p) =>
+							p.meta?.embeddingDim ? p.meta.embeddingDim.toLocaleString() : '—'
+						)}
+						{@render detailRow('Max tokens', (p) =>
+							p.meta?.maxTokens ? p.meta.maxTokens.toLocaleString() : '—'
+						)}
+						{@render detailRow('Release date', (p) => p.meta?.releaseDate ?? '—')}
+						{@render detailRow('License', (p) => p.meta?.license ?? '—')}
+						<div class="trow" role="row">
+							<div class="rl" role="rowheader">Modalities</div>
+							{#each picks as p (p.id)}
+								{@const mods = p.meta?.modalities ?? ['text']}
+								<div class="rv" role="cell">
+									<span class="sr-only">{modalityList(mods)}</span>
+									{#each ALL_MODALITIES as mod (mod)}
+										{@const on = mods.includes(mod)}
+										<span
+											class="mod-chip"
+											class:off={!on}
+											aria-hidden="true"
+											title={on ? mod : `${mod}: not supported`}
+											><ModalityIcon modality={mod} size={16} /></span
+										>
+									{/each}
+								</div>
+							{/each}
+						</div>
+						{@render detailRow('Languages', (p) => {
+							const n = p.meta?.languages?.length ?? 0;
+							return n > 1 ? `${n} languages` : n === 1 ? (p.meta?.languages?.[0] ?? '—') : '—';
+						})}
+						{#if picks.some((p) => p.meta && opennessScore(p.meta) !== null)}
+							{#each OPENNESS_DIMENSIONS as dim, di (dim.id)}
+								<div class="trow" role="row">
+									<div class="rl" role="rowheader">{dim.label}</div>
+									{#each picks as p (p.id)}
+										{@const known = !!p.meta && opennessScore(p.meta) !== null}
+										{@const open = known && p.meta ? opennessDimensions(p.meta)[di].open : false}
+										<div class="rv mark" role="cell" class:on={open}>
+											{#if !known}<span class="muted">—</span>{:else if open}<Check
+													size={15}
+													aria-hidden="true"
+												/><span class="sr-only">yes</span>{:else}<X
+													size={15}
+													aria-hidden="true"
+												/><span class="sr-only">no</span>{/if}
+										</div>
+									{/each}
+								</div>
+							{/each}
+						{/if}
+					</div>
+				</section>
 			</div>
-		</section>
+			<aside class="cmp-toc"><OnThisPage root={sectionsRoot} /></aside>
+		</div>
 	{/if}
 </main>
+
+<ScoreExplainer bind:this={eloExplainer} scoreKey="btScore" scoreOptions={['btScore']} />
 
 <OpennessHoverPortal bind:this={opennessTip} />
 <TaskHoverPortal bind:this={taskTip} />
@@ -1370,6 +1416,30 @@
 <style>
 	.page {
 		padding-top: 24px;
+	}
+	/* "On this page" only where there's room beside the charts. */
+	.cmp-layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.cmp-main {
+		min-width: 0;
+	}
+	.cmp-toc {
+		display: none;
+	}
+	@media (min-width: 1200px) {
+		.cmp-layout {
+			grid-template-columns: minmax(0, 1fr) 200px;
+			gap: 32px;
+		}
+		.cmp-toc {
+			display: block;
+		}
+	}
+	/* Section links land below the sticky site header. */
+	.cmp-main :global(h2[data-toc]) {
+		scroll-margin-top: calc(var(--header-offset, 56px) + 16px);
 	}
 	.head {
 		margin-bottom: 14px;

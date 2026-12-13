@@ -27,9 +27,11 @@ export interface ScatterPoint {
 	ci?: [number, number];
 	/** On the plotted frontier: drawn full strength, the rest muted. */
 	frontier: boolean;
+	/** Off the frontier, but its 95% interval reaches it (Elo only): light blue. */
+	tied?: boolean;
+	/** For a tied point: the frontier's score at its x, where the whisker meets it. */
+	tieY?: number;
 	pinned: boolean;
-	/** Models without an embedding (rerankers, BM25) are diamonds. */
-	shape: 'circle' | 'diamond';
 	/** Tooltip rows under the name. */
 	details: [string, string][];
 }
@@ -46,6 +48,8 @@ export interface ScatterSpec {
 	frontier: [number, number][];
 	reference: { y: number; label: string } | null;
 }
+
+const fmtInt = (v: number) => Math.round(v).toLocaleString('en-US');
 
 const isMean = (key: ScoreKey) => key === 'meanTask' || key === 'meanTaskType';
 
@@ -130,13 +134,31 @@ function point(
 		ci,
 		frontier,
 		pinned: pinned.has(id),
-		shape: r.embeddingDim ? 'circle' : 'diamond',
 		// Elo with its interval: `1182 (1165–1199)`.
-		details: [
-			[label, ci ? `${value} (${Math.round(ci[0])}–${Math.round(ci[1])})` : value],
-			...details
-		]
+		details: [[label, ci ? `${value} (${fmtInt(ci[0])}–${fmtInt(ci[1])})` : value], ...details]
 	};
+}
+
+/**
+ * Marks the points that are statistically tied with the frontier: not on it,
+ * but their 95% interval reaches the frontier's score at their x (the best
+ * score of any model that size or smaller / released by then). Elo only; the
+ * other scores have no interval. `frontier` is sorted by x.
+ */
+export function markTies(points: ScatterPoint[], frontier: readonly [number, number][]): void {
+	for (const p of points) {
+		if (p.frontier || !p.ci) continue;
+		let at: number | undefined;
+		for (const [x, y] of frontier) {
+			if (x > p.x) break;
+			at = y;
+		}
+		if (at !== undefined && p.ci[1] >= at) {
+			p.tied = true;
+			p.tieY = at;
+			p.details.push(['Frontier', 'Tied (95% interval)']);
+		}
+	}
 }
 
 export function performanceSizePlot(
@@ -188,6 +210,11 @@ export function performanceSizePlot(
 			}
 		: null;
 
+	const frontier = frontierRows.map(
+		(r) => [xOf(r), plotScore(r, key) as number] as [number, number]
+	);
+	markTies(points, frontier);
+
 	return {
 		x: {
 			kind: 'log',
@@ -196,7 +223,7 @@ export function performanceSizePlot(
 		},
 		y: { title: scoreLabel(key, summary), format: yFormat(key) },
 		points,
-		frontier: frontierRows.map((r) => [xOf(r), plotScore(r, key) as number]),
+		frontier,
 		reference
 	};
 }
@@ -233,6 +260,7 @@ export function performanceOverTimePlot(
 	if (frontier.length && t(last.model.releaseDate) > frontier[frontier.length - 1][0]) {
 		frontier.push([t(last.model.releaseDate), frontier[frontier.length - 1][1]]);
 	}
+	markTies(points, frontier);
 
 	return {
 		x: { kind: 'time', title: 'Release date' },

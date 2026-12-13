@@ -157,23 +157,27 @@
 			}))}
 		/>
 	{/if}
-	<table class="sr-only">
-		<caption>{ariaLabel}</caption>
-		<thead>
-			<tr>
-				<th scope="col">Task type</th>
-				{#each series as s (s.id)}<th scope="col">{s.label}</th>{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each axes as a, i (a.key)}
+	<!-- A table ignores .sr-only's 1px box, so the wrapper hides it
+	     (it widened the page). -->
+	<div class="sr-only">
+		<table>
+			<caption>{ariaLabel}</caption>
+			<thead>
 				<tr>
-					<th scope="row">{a.label}</th>
-					{#each series as s (s.id)}<td>{fmt(s.values[i])}</td>{/each}
+					<th scope="col">Task type</th>
+					{#each series as s (s.id)}<th scope="col">{s.label}</th>{/each}
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each axes as a, i (a.key)}
+					<tr>
+						<th scope="row">{a.label}</th>
+						{#each series as s (s.id)}<td>{fmt(s.values[i])}</td>{/each}
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 </div>
 
 <style>

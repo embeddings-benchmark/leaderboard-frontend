@@ -23,7 +23,16 @@
 	import { stickyHead } from '$lib/actions/sticky-head';
 	import { stickyHScroll } from '$lib/actions/sticky-hscroll';
 	import { createSortState } from '$lib/stores/sort.svelte';
-	import { experimentLabel, fmtPct, fmtZeroShot, heat, maxOf, minOf, slug } from '$lib/format';
+	import {
+		benchmarkVersion,
+		experimentLabel,
+		fmtPct,
+		fmtZeroShot,
+		heat,
+		maxOf,
+		minOf,
+		slug
+	} from '$lib/format';
 	import SortHeader from './SortHeader.svelte';
 
 	interface Props {
@@ -98,6 +107,10 @@
 							href={resolve('/benchmark/[name]', { name: slug(s.benchmarkName) })}
 						>
 							{s.benchmarkDisplay}
+							<!-- Versions share a display name ("English" is v1 and v2). -->
+							{#if benchmarkVersion(s.benchmarkName, s.benchmarkDisplay)}<span class="bench-version"
+									>{benchmarkVersion(s.benchmarkName, s.benchmarkDisplay)}</span
+								>{/if}
 							{#if s.experiments}
 								({experimentLabel(s.experiments)}){/if}
 						</a>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ScoreKey } from '$lib/score';
 	import type { BenchmarkSummary, SummaryRow, TaskMeta } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import { clampTooltipX, isBoundaryCross } from '$lib/cell-hover';
@@ -38,8 +39,10 @@
 		active?: boolean;
 		// See `SummaryTable.svelte` — forwarded to `ModelCellName`.
 		benchmarkModalities?: string[];
+		// The page's Rank by, for the model hover's Pareto row.
+		scoreKey?: ScoreKey;
 	}
-	let { summary, active = true, benchmarkModalities = undefined }: Props = $props();
+	let { summary, active = true, benchmarkModalities = undefined, scoreKey }: Props = $props();
 
 	type SortKey = 'model' | `task:${string}`;
 	const sort = createSortState<SortKey>({
@@ -232,6 +235,14 @@
 	});
 
 	let renderedRows = $derived(sortedRows.slice(0, visibleRows));
+	// Pinned rows float to the top; the last one draws the divider. Hidden
+	// (inactive) panes skip the pin subscription entirely.
+	let pinnedCount = $derived.by(() => {
+		if (!active || pinnedModels.size === 0) return 0;
+		let n = 0;
+		while (n < renderedRows.length && pinnedModels.has(rowId(renderedRows[n]))) n++;
+		return n;
+	});
 </script>
 
 <div class="wrap" bind:this={wrapEl}>
@@ -268,12 +279,17 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each renderedRows as row (rowId(row))}
+					{#each renderedRows as row, i (rowId(row))}
 						{@const rid = rowId(row)}
 						{@const rowTrained = trainedByModel.get(rid)}
-						<tr class:pinned={pinnedModels.has(rid)}>
+						{@const isPinned = active && pinnedModels.has(rid)}
+						<tr
+							class="no-zebra"
+							class:pinned={isPinned}
+							class:pin-last={isPinned && i === pinnedCount - 1}
+						>
 							<td class="tbl-pin-col tbl-sticky-pin">
-								<PinButton name={rid} />
+								<PinButton name={rid} pinned={isPinned} />
 							</td>
 							<th
 								scope="row"
@@ -321,6 +337,7 @@
 		bind:this={tipPortal}
 		paretoModels={summary.paretoModels}
 		paretoRanges={summary.paretoRanges}
+		{scoreKey}
 	/>
 
 	{#if trainTip.visible}

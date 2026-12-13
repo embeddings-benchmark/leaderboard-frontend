@@ -39,9 +39,9 @@
 	const HIT_RADIUS = 14;
 
 	let width = $state(800);
-	let margin = $derived({ t: 16, r: 20, b: spec.x.subtitle ? 64 : 48, l: 64 });
-	let plotW = $derived(Math.max(width - margin.l - margin.r, 50));
-	let plotH = $derived(Math.max(height - margin.t - margin.b, 50));
+	const MARGIN_T = 16;
+	let marginB = $derived(spec.x.subtitle ? 64 : 48);
+	let plotH = $derived(Math.max(height - MARGIN_T - marginB, 50));
 
 	let xScale = $derived.by(() => {
 		const xs = spec.points.map((p) => p.x);
@@ -59,6 +59,12 @@
 		const hi = ys.length ? Math.max(...ys) : 1;
 		return linearScale(lo, hi, [plotH, 0], spec.y.format, Math.max(3, Math.round(plotH / 70)));
 	});
+	// Left margin fits the widest tick label (11px tabular digits, ~6.6px
+	// each) plus the rotated axis title, so "1,700" never touches the title.
+	let labelW = $derived(Math.max(...yScale.ticks.map((t) => t.label.length), 1) * 6.6);
+	let margin = $derived({ t: MARGIN_T, r: 20, b: marginB, l: Math.max(64, labelW + 36) });
+	let titleX = $derived(-(labelW + 22));
+	let plotW = $derived(Math.max(width - margin.l - margin.r, 50));
 	// Thin x ticks on narrow screens so labels don't collide.
 	let xTicks = $derived.by(() => {
 		const ticks = xScale.ticks;
@@ -67,16 +73,22 @@
 		return ticks.filter((_, i) => i % every === 0);
 	});
 
-	type Placed = ScatterPoint & { px: number; py: number; ciPx?: [number, number] };
+	type Placed = ScatterPoint & {
+		px: number;
+		py: number;
+		ciPx?: [number, number];
+		tiePy?: number;
+	};
 	// Draw order: muted, then frontier, then pinned — later paints on top.
 	let placed = $derived.by<Placed[]>(() => {
-		const rank = (p: ScatterPoint) => (p.pinned ? 2 : p.frontier ? 1 : 0);
+		const rank = (p: ScatterPoint) => (p.pinned ? 3 : p.frontier ? 2 : p.tied ? 1 : 0);
 		return spec.points
 			.map((p) => ({
 				...p,
 				px: xScale(p.x),
 				py: yScale(p.y),
-				ciPx: p.ci ? ([yScale(p.ci[0]), yScale(p.ci[1])] as [number, number]) : undefined
+				ciPx: p.ci ? ([yScale(p.ci[0]), yScale(p.ci[1])] as [number, number]) : undefined,
+				tiePy: p.tieY !== undefined ? yScale(p.tieY) : undefined
 			}))
 			.sort((a, b) => rank(a) - rank(b));
 	});
@@ -85,11 +97,6 @@
 		stepPath(spec.frontier.map(([x, y]) => [xScale(x), yScale(y)] as [number, number]))
 	);
 	let active = $derived(byId.get(hovered ?? highlight ?? '') ?? null);
-
-	function diamond(x: number, y: number, r: number): string {
-		const d = r * 1.3;
-		return `M${x},${y - d}L${x + d},${y}L${x},${y + d}L${x - d},${y}Z`;
-	}
 
 	let svg: SVGSVGElement;
 	function nearest(e: PointerEvent): Placed | null {
@@ -229,7 +236,7 @@
 			{/if}
 			<text
 				class="title"
-				transform="translate({-48},{plotH / 2}) rotate(-90)"
+				transform="translate({titleX},{plotH / 2}) rotate(-90)"
 				text-anchor="middle"
 				dominant-baseline="middle">{spec.y.title}</text
 			>
@@ -259,11 +266,16 @@
 			{/if}
 			<!-- Muted points under the frontier line, frontier + pinned points over it. -->
 			{#each placed as p (p.id)}
-				{#if !p.frontier && !p.pinned}
+				{#if !p.frontier && !p.pinned && !p.tied}
 					{@render mark(p)}
 				{/if}
 			{/each}
 			<path class="frontier" d={frontierPath} />
+			{#each placed as p (p.id)}
+				{#if p.tied && !p.pinned}
+					{@render mark(p)}
+				{/if}
+			{/each}
 			{#each placed as p (p.id)}
 				{#if p.frontier || p.pinned}
 					{@render mark(p)}
@@ -277,6 +289,16 @@
 					<text class="pin-label" x={p.px} y={p.py - 14} text-anchor="middle">{p.label}</text>
 				{/if}
 			{/each}
+			<!-- A hovered tied model: its interval drawn up to the frontier, with a
+			     ring where it meets the line (the rule, shown on the data). -->
+			{#if active?.tied && active.ciPx && active.tiePy !== undefined}
+				<g class="ci strong">
+					<line x1={active.px} x2={active.px} y1={active.ciPx[0]} y2={active.ciPx[1]} />
+					<line x1={active.px - 4} x2={active.px + 4} y1={active.ciPx[0]} y2={active.ciPx[0]} />
+					<line x1={active.px - 4} x2={active.px + 4} y1={active.ciPx[1]} y2={active.ciPx[1]} />
+				</g>
+				<circle class="tie-meet" cx={active.px} cy={active.tiePy} r="3" />
+			{/if}
 			{#if active}
 				<circle
 					class="active-ring"
@@ -324,11 +346,15 @@
 
 {#snippet mark(p: Placed)}
 	{@const r = p.pinned ? R_PINNED : R}
-	{#if p.shape === 'diamond'}
-		<path class="pt" class:muted={!p.frontier} class:pinned={p.pinned} d={diamond(p.px, p.py, r)} />
-	{:else}
-		<circle class="pt" class:muted={!p.frontier} class:pinned={p.pinned} cx={p.px} cy={p.py} {r} />
-	{/if}
+	<circle
+		class="pt"
+		class:muted={!p.frontier && !p.tied}
+		class:tied={p.tied}
+		class:pinned={p.pinned}
+		cx={p.px}
+		cy={p.py}
+		{r}
+	/>
 {/snippet}
 
 <style>
@@ -402,8 +428,21 @@
 		fill: var(--text-subtle);
 		fill-opacity: 0.5;
 	}
+	/* Tied with the frontier: light blue with a blue outline. */
+	.pt.tied {
+		fill: var(--primary);
+		fill-opacity: 0.35;
+		stroke: var(--primary);
+		stroke-width: 1.2;
+	}
 	.pt.pinned {
 		fill-opacity: 1;
+	}
+	.tie-meet {
+		fill: var(--surface);
+		stroke: var(--primary-strong);
+		stroke-width: 1.6;
+		pointer-events: none;
 	}
 	.pin-ring {
 		fill: none;
@@ -427,7 +466,7 @@
 	}
 	/* Shell (position, flips, title) is `.chart-tip` in app.css. */
 	.tip {
-		max-width: 260px;
+		max-width: 300px;
 	}
 	.tip-foot {
 		display: flex;
@@ -456,6 +495,8 @@
 	dd {
 		margin: 0;
 		text-align: right;
+		/* "1,608 (1,537–1,727)" stays on one line. */
+		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 </style>

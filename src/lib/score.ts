@@ -24,7 +24,7 @@ export const SCORE_OPTIONS: readonly ScoreOption[] = [
 	{
 		key: 'btScore',
 		label: 'Elo',
-		info: 'A rating on an Elo-like scale from head-to-head wins on every task, with a 95% interval. Fitted on the whole benchmark, so filters don’t change it.'
+		info: 'How often a model scores higher than the others, task by task. A model 100 points ahead of another scores higher on about 64% of tasks; 200 points ahead, about 76%; 400 points ahead, about 91%. Uncertainty is shown as the 95% confidence interval. Fitted on the whole benchmark, so filters don’t change it.'
 	},
 	{
 		key: 'borda',
@@ -34,12 +34,12 @@ export const SCORE_OPTIONS: readonly ScoreOption[] = [
 	{
 		key: 'meanTask',
 		label: 'Mean (Task)',
-		info: 'The average of the model’s scores over every task.'
+		info: 'The average of the model’s scores over every task. Simple, but one large gap can outweigh wins on many other tasks.'
 	},
 	{
 		key: 'meanTaskType',
 		label: 'Mean (TaskType)',
-		info: 'The average per task type (Classification, Retrieval, …), then averaged across the types, so each type counts equally.'
+		info: 'The average per task type (Classification, Retrieval, …), then averaged across the types, so each type counts equally. A type with few tasks weighs as much as one with many, and one large gap can outweigh many wins.'
 	}
 ];
 
@@ -56,7 +56,7 @@ export function scoreLabel(
 }
 
 const MEAN_SUBSET_INFO =
-	'The average of the model’s scores over every task and subset (e.g. language), each with the same weight.';
+	'The average of the model’s scores over every task and subset (e.g. language), each with the same weight. Simple, but one large gap can outweigh wins on many others.';
 
 /** One-line description of `key` on this benchmark. */
 export function scoreInfo(
@@ -163,6 +163,40 @@ export function rankByScore<R extends SummaryRow>(rows: readonly R[], key: Score
 	return withValue.map(({ row, v }, i) => {
 		if (i === 0 || v == null || withValue[i - 1].v !== v) rank = i + 1;
 		return row.rank === rank ? row : { ...row, rank };
+	});
+}
+
+/**
+ * Elo only: `rows` (ranked, scored rows first) with `rankRange` set where the
+ * 95% intervals allow more than one rank. Best = 1 + the models whose interval
+ * lies wholly above this one; worst = the models whose interval reaches this
+ * one's lower bound (itself included). Overlap is a conservative test, so the
+ * ranges are on the wide side. Other scores have no interval: rows unchanged.
+ */
+export function rankRanges<R extends SummaryRow>(rows: readonly R[], key: ScoreKey): R[] {
+	if (key !== 'btScore') return [...rows];
+	const scored = rows.filter(
+		(r) => scoreOf(r, key) != null && r.btScoreLow != null && r.btScoreHigh != null
+	);
+	const lows = scored.map((r) => r.btScoreLow as number).sort((a, b) => a - b);
+	const highs = scored.map((r) => r.btScoreHigh as number).sort((a, b) => a - b);
+	// Count of sorted values > x / >= x, by binary search.
+	const countAbove = (xs: number[], x: number, inclusive: boolean) => {
+		let lo = 0;
+		let hi = xs.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (inclusive ? xs[mid] < x : xs[mid] <= x) lo = mid + 1;
+			else hi = mid;
+		}
+		return xs.length - lo;
+	};
+	const inScored = new Set<SummaryRow>(scored);
+	return rows.map((r) => {
+		if (!inScored.has(r)) return r.rankRange ? { ...r, rankRange: undefined } : r;
+		const best = 1 + countAbove(lows, r.btScoreHigh as number, false);
+		const worst = countAbove(highs, r.btScoreLow as number, true);
+		return worst > best ? { ...r, rankRange: [best, worst] as [number, number] } : r;
 	});
 }
 

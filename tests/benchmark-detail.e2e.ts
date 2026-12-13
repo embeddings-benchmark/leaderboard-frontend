@@ -42,6 +42,15 @@ test('the URL ?tab= param rehydrates the active tab on load', async ({ page }) =
 	);
 });
 
+test('an unknown ?tab= falls back to Summary and still loads the table', async ({ page }) => {
+	// Dropping the bad param from the URL used to throw during hydration
+	// (router not ready) and leave the page on its skeleton.
+	await page.goto(`/benchmark/${SLUG}/?tab=per_task`);
+	await expect(page.getByRole('tab', { name: 'Summary' })).toHaveAttribute('aria-selected', 'true');
+	await expect(page.locator('table.summary-table tbody tr').first()).toBeVisible();
+	await expect(page).not.toHaveURL(/[?&]tab=/);
+});
+
 test('benchmark links use readable slugs without parens', async ({ page }) => {
 	await page.goto('/benchmarks');
 	await expect(page.locator(`a[href$="/benchmark/${SLUG}"]`).first()).toBeVisible();

@@ -6,6 +6,7 @@ import {
 	fmtScore,
 	isPartial,
 	rankByScore,
+	rankRanges,
 	scoreOf,
 	unscoredLast
 } from './score';
@@ -154,5 +155,52 @@ describe('fmtScore', () => {
 		expect(fmtScore(1234.6, 'btScore')).toBe('1,235');
 		expect(fmtScore(10.5, 'borda')).toBe('11');
 		expect(fmtScore(null, 'borda')).toBe('—');
+	});
+});
+
+describe('rankRanges', () => {
+	const elo = (name: string, score: number, low: number, high: number, rank: number) =>
+		row(name, { btScore: score, btScoreLow: low, btScoreHigh: high }, rank);
+
+	it('gives each Elo row the ranks its interval allows', () => {
+		const rows = [
+			elo('a', 1650, 1600, 1700, 1),
+			elo('b', 1600, 1550, 1650, 2),
+			elo('c', 1350, 1300, 1400, 3)
+		];
+		const out = rankRanges(rows, 'btScore');
+		// a and b overlap: either could be first; c is clearly third.
+		expect(out.map((r) => r.rankRange)).toEqual([[1, 2], [1, 2], undefined]);
+	});
+
+	it('leaves other scores and unscored rows without a range', () => {
+		const rows = [elo('a', 1650, 1600, 1700, 1), row('x', {}, 2)];
+		expect(rankRanges(rows, 'meanTask').every((r) => r.rankRange === undefined)).toBe(true);
+		expect(rankRanges(rows, 'btScore')[1].rankRange).toBeUndefined();
+	});
+});
+
+describe('rankRanges', () => {
+	const elo = (name: string, score: number, low: number, high: number, rank: number) =>
+		row(name, { btScore: score, btScoreLow: low, btScoreHigh: high }, rank);
+
+	it('gives each Elo row the ranks its interval allows', () => {
+		const rows = [
+			elo('a', 1650, 1600, 1700, 1),
+			elo('b', 1600, 1550, 1650, 2),
+			elo('c', 1350, 1300, 1400, 3)
+		];
+		// a and b overlap, so either could be first; c is clearly third.
+		expect(rankRanges(rows, 'btScore').map((r) => r.rankRange)).toEqual([
+			[1, 2],
+			[1, 2],
+			undefined
+		]);
+	});
+
+	it('leaves other scores and unscored rows without a range', () => {
+		const rows = [elo('a', 1650, 1600, 1700, 1), row('x', {}, 2)];
+		expect(rankRanges(rows, 'meanTask').every((r) => r.rankRange === undefined)).toBe(true);
+		expect(rankRanges(rows, 'btScore')[1].rankRange).toBeUndefined();
 	});
 });

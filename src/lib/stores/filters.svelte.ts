@@ -12,9 +12,10 @@ import {
 	rankRows,
 	renumber,
 	strictMean,
+	taskTypesFor,
 	zeroShotPct
 } from '$lib/ranking';
-import { rankByScore, scoreFn, unscoredLast, type ScoreKey } from '$lib/score';
+import { rankByScore, rankRanges, scoreFn, unscoredLast, type ScoreKey } from '$lib/score';
 import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
@@ -234,7 +235,7 @@ function createFilters() {
 			const [boundLow, boundHigh] = paramBounds(summary.rows.map((r) => r.model.totalParamsB));
 			const [activeLow, activeHigh] = paramBounds(summary.rows.map((r) => r.model.activeParamsB));
 
-			availableTaskTypes = summary.taskTypes;
+			availableTaskTypes = [...taskTypesFor(summary.tasksMeta)].sort();
 			availableTasks = summary.tasksMeta;
 			availableDomains = sortedDomains;
 			availableModalities = sortedModalities;
@@ -273,24 +274,24 @@ function createFilters() {
 		const p = readParams();
 		const q = p.get('q');
 		if (q !== null) state.nameQuery = q;
-		const min = p.get('minSize');
-		const max = p.get('maxSize');
-		if (min !== null || max !== null) {
-			const minN = Number(min);
-			const maxN = Number(max);
-			if (Number.isFinite(minN)) state.minModelSizeM = minN;
-			if (Number.isFinite(maxN)) state.maxModelSizeM = maxN;
-			state.sizeActive = true;
-		}
-		const minA = p.get('minActive');
-		const maxA = p.get('maxActive');
-		if (minA !== null || maxA !== null) {
-			const minN = Number(minA);
-			const maxN = Number(maxA);
-			if (minA !== null && Number.isFinite(minN)) state.minActiveM = minN;
-			if (maxA !== null && Number.isFinite(maxN)) state.maxActiveM = maxN;
-			state.activeSizeActive = true;
-		}
+		// A bound counts only when it parses as a number; an empty or garbled
+		// one (`?maxActive=`, `?minActive=abc`) is ignored, and the filter
+		// turns on only if at least one bound parsed.
+		const bound = (raw: string | null): number | null => {
+			if (raw === null || raw.trim() === '') return null;
+			const n = Number(raw);
+			return Number.isFinite(n) ? n : null;
+		};
+		const min = bound(p.get('minSize'));
+		const max = bound(p.get('maxSize'));
+		if (min !== null) state.minModelSizeM = min;
+		if (max !== null) state.maxModelSizeM = max;
+		if (min !== null || max !== null) state.sizeActive = true;
+		const minA = bound(p.get('minActive'));
+		const maxA = bound(p.get('maxActive'));
+		if (minA !== null) state.minActiveM = minA;
+		if (maxA !== null) state.maxActiveM = maxA;
+		if (minA !== null || maxA !== null) state.activeSizeActive = true;
 		const inst = p.get('inst');
 		if (inst === 'only_instruction' || inst === 'only_non_instruction' || inst === 'both') {
 			state.instructions = inst;
@@ -658,7 +659,7 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 			return true;
 		});
 		const visibleTaskNames = new Set(visibleTasks.map((t) => t.name));
-		const visibleTaskTypes = new Set(visibleTasks.map((t) => t.type));
+		const visibleTaskTypes = taskTypesFor(visibleTasks);
 		taskTypesOut = summary.taskTypes.filter((t) => visibleTaskTypes.has(t));
 		taskNamesOut = summary.tasks.filter((t) => visibleTaskNames.has(t));
 		// Bucket once so the per-row aggregate loop is O(rows × visibleTasks).
@@ -892,8 +893,12 @@ export function applyFilters(summary: BenchmarkSummary, scoreKey?: ScoreKey): Be
 		rankedTasks(summary, taskNamesOut)
 	);
 	let allRows = narrow.pointedRows;
-	// Another score picked in the table header re-ranks every model by it.
-	if (scoreKey && scoreKey !== 'borda') allRows = rankByScore(allRows, scoreKey);
+	// The picked score re-ranks every model by it. Borda is already ranked by
+	// `scoreAndRank` on a narrowed view; unfiltered rows carry the API's Borda
+	// rank, which (until mteb#5712) also counts partly run tasks, so rank those
+	// by the points shown instead. HUME keeps its order (shown by Mean (Subset)).
+	const rerank = scoreKey && (scoreKey !== 'borda' || (fullView && !summary.subsetsByTask));
+	if (rerank) allRows = rankByScore(allRows, scoreKey);
 	// Models without a score for it (partial evaluations) go below every model
 	// with one, whichever score is picked.
 	if (scoreKey) allRows = unscoredLast(allRows, scoreKey);
@@ -901,7 +906,9 @@ export function applyFilters(summary: BenchmarkSummary, scoreKey?: ScoreKey): Be
 
 	// Ranks compare all models, like the API's. Row filters hide models and
 	// renumber the rest; name search alone keeps the original ranks.
-	const rankedRows = rowFilterActive ? renumber(candidates) : candidates;
+	const renumbered = rowFilterActive ? renumber(candidates) : candidates;
+	// Elo: the ranks each model's interval allows, among the models in view.
+	const rankedRows = scoreKey ? rankRanges(renumbered, scoreKey) : renumbered;
 
 	// Like rank, the frontier ignores the name search (a find-in-table
 	// gesture): searching "e5" must not mark the best e5 models as Pareto

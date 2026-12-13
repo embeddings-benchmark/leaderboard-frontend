@@ -67,6 +67,8 @@
 		axisLabel?: string;
 		/** Explainer for the axis label, behind an info dot. */
 		axisInfo?: string;
+		/** Adds "Learn more" to the axis explainer (opens the full explanation). */
+		onAxisLearnMore?: () => void;
 		/** Tooltip subtitle saying what the values are. */
 		valueLabel?: string;
 		onRemove?: (key: string) => void;
@@ -82,6 +84,7 @@
 		sideInfo,
 		axisLabel,
 		axisInfo,
+		onAxisLearnMore,
 		valueLabel,
 		onRemove,
 		ariaLabel
@@ -167,10 +170,30 @@
 	}
 
 	// Header explainers (side column / axis label).
-	let info = $state<{ text: string; x: number; y: number } | null>(null);
-	function showInfo(e: PointerEvent | FocusEvent, text: string) {
+	// With "Learn more" the tip is interactive: hiding waits a moment so the
+	// pointer can cross from the dot into it (as the Summary table's header tip).
+	let info = $state<{
+		title?: string;
+		text: string;
+		x: number;
+		y: number;
+		learnMore?: () => void;
+	} | null>(null);
+	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+	function showInfo(
+		e: PointerEvent | FocusEvent,
+		text: string,
+		title?: string,
+		learnMore?: () => void
+	) {
+		clearTimeout(hideTimer);
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		info = { text, x: clampTooltipX(r.left + r.width / 2, 360), y: r.bottom };
+		info = { title, text, x: clampTooltipX(r.left + r.width / 2, 360), y: r.bottom, learnMore };
+	}
+	function hideInfo() {
+		clearTimeout(hideTimer);
+		if (!info?.learnMore) return (info = null);
+		hideTimer = setTimeout(() => (info = null), 200);
 	}
 </script>
 
@@ -231,8 +254,13 @@
 							{@const d = r.values[i]}
 							{@const top = 3 + LANE / 2 + i * LANE}
 							{#if !d && r.missing?.[i]}
-								<span class="lane-note" style:top="{top}px" style:--c={s.color}
-									><span class="lane-who">{s.label}: </span>{r.missing[i]}</span
+								<!-- The lane colour says whose note it is; the row's label
+								     (read by screen readers) carries the name. -->
+								<span
+									class="lane-note"
+									style:top="{top}px"
+									style:--c={s.color}
+									title="{s.label}: {r.missing[i]}">{r.missing[i]}</span
 								>
 							{/if}
 							{#if d}
@@ -306,7 +334,28 @@
 		/>
 	{/if}
 </div>
-<HoverPortal visible={!!info} x={info?.x ?? 0} y={info?.y ?? 0}>{info?.text}</HoverPortal>
+<HoverPortal
+	visible={!!info}
+	title={info?.title}
+	x={info?.x ?? 0}
+	y={info?.y ?? 0}
+	interactive={!!info?.learnMore}
+	onPointerEnter={() => clearTimeout(hideTimer)}
+	onPointerLeave={hideInfo}
+>
+	{info?.text}
+	{#if info?.learnMore}
+		<button
+			type="button"
+			class="tip-learn-more"
+			onclick={() => {
+				const open = info?.learnMore;
+				info = null;
+				open?.();
+			}}>Learn more</button
+		>
+	{/if}
+</HoverPortal>
 
 {#snippet axis(where: 'top' | 'bottom')}
 	<div class="row axis-row {where}">
@@ -314,10 +363,15 @@
 			>{axisLabel ?? ''}{#if axisInfo && axisLabel && where === 'top'}<InfoDot
 					as="button"
 					ariaLabel="What is the {axisLabel}?"
-					onPointerEnter={(e) => showInfo(e, axisInfo)}
-					onPointerLeave={() => (info = null)}
-					onFocusIn={(e) => showInfo(e, axisInfo)}
-					onFocusOut={() => (info = null)}
+					onPointerEnter={(e) => showInfo(e, axisInfo, axisLabel, onAxisLearnMore)}
+					onPointerLeave={hideInfo}
+					onFocusIn={(e) => showInfo(e, axisInfo, axisLabel, onAxisLearnMore)}
+					onFocusOut={(e) => {
+						// Tabbing into the tip's "Learn more" keeps it open.
+						const to = e.relatedTarget as Node | null;
+						if (to && (to as Element).closest?.('.hover-portal')) return;
+						hideInfo();
+					}}
 				/>{/if}</span
 		>
 		<div class="track axis" aria-hidden="true">
@@ -523,6 +577,10 @@
 		font-style: italic;
 		line-height: 1.3;
 		color: color-mix(in srgb, var(--c) 70%, var(--text-subtle));
+		/* Hides the grid lines behind it; the page colour, so no visible box. */
+		z-index: 1;
+		padding: 0 4px;
+		background: var(--bg);
 	}
 	.side {
 		display: grid;
@@ -591,10 +649,6 @@
 		}
 		.remove {
 			opacity: 1;
-		}
-		/* Lane colour already says whose note it is; keep the reason. */
-		.lane-who {
-			display: none;
 		}
 		/* Every other tick label, so they don't collide. */
 		.tick:nth-of-type(even) {

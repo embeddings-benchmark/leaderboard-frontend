@@ -89,7 +89,11 @@
    the chained selector beats `.heat-N` 0,0,2,3 vs 0,0,1,0 and every even
    row paints `--row-alt` over its heat shade. Pinned rows below keep their
    full specificity so they stay visually distinct over heat. */
-:where(.tbl tbody tr:nth-child(even)) :is(td, th) {
+/* Rows marked `.no-zebra` (Per task / Per language, where heat colours already
+   separate rows) get no stripe. The class sits on the row so the browser rules
+   them out before the even-row check: pinning moves a row, and every row a
+   striping rule still checks is restyled (~60k cells on Per task). */
+:where(.tbl tbody tr:not(.no-zebra):nth-child(even)) :is(td, th) {
 	background: var(--row-alt);
 }
 .tbl tbody tr:hover :is(td, th) {
@@ -107,11 +111,19 @@
 .tbl tbody tr.pinned :is(td, th) {
 	background: var(--row-pinned-bg);
 }
-.tbl tbody tr.pinned:nth-child(even) :is(td, th) {
+.tbl tbody tr.pinned:not(.no-zebra):nth-child(even) :is(td, th) {
 	background: var(--row-pinned-bg-alt);
 }
-.tbl tbody tr.pinned + tr:not(.pinned) :is(td, th) {
-	border-top: 2px solid color-mix(in srgb, var(--primary) 50%, var(--border));
+/* Divider under the pinned rows: an inset shadow on the last pinned row, not
+   a border on the next one, so pinning changes no layout (a border relaid out
+   every table and refired the sticky header's resize sync). */
+.tbl tbody tr.pin-last :is(td, th) {
+	box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--primary) 50%, var(--border));
+}
+.tbl tbody tr.pin-last:hover :is(td, th) {
+	box-shadow:
+		inset 0 -2px 0 color-mix(in srgb, var(--primary) 50%, var(--border)),
+		inset 0 0 0 100vmax color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 /* Numeric (right-aligned, tabular figures). Selector needs to beat
@@ -204,13 +216,13 @@
 	background: var(--surface-muted);
 	z-index: 3;
 }
-.tbl tbody tr:nth-child(even) td.tbl-sticky-pin {
+.tbl tbody tr:not(.no-zebra):nth-child(even) td.tbl-sticky-pin {
 	background: var(--row-alt);
 }
 .tbl tbody tr.pinned td.tbl-sticky-pin {
 	background: var(--row-pinned-bg);
 }
-.tbl tbody tr.pinned:nth-child(even) td.tbl-sticky-pin {
+.tbl tbody tr.pinned:not(.no-zebra):nth-child(even) td.tbl-sticky-pin {
 	background: var(--row-pinned-bg-alt);
 }
 
@@ -279,13 +291,13 @@
 	font-weight: normal;
 	text-align: start;
 }
-.tbl tbody tr:nth-child(even) th.tbl-sticky-col {
+.tbl tbody tr:not(.no-zebra):nth-child(even) th.tbl-sticky-col {
 	background: var(--row-alt);
 }
 .tbl tbody tr.pinned th.tbl-sticky-col {
 	background: var(--row-pinned-bg);
 }
-.tbl tbody tr.pinned:nth-child(even) th.tbl-sticky-col {
+.tbl tbody tr.pinned:not(.no-zebra):nth-child(even) th.tbl-sticky-col {
 	background: var(--row-pinned-bg-alt);
 }
 

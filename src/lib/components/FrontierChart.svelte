@@ -35,10 +35,23 @@
 		items: FrontierItem[];
 		/** Draw the points' 95% intervals. */
 		showCi?: boolean;
+		/** Models tied with the frontier (Elo), listed under it, best first. */
+		tiedItems?: FrontierItem[];
 	}
-	let { spec, height, color, note = '', title, items, showCi = false }: Props = $props();
-	// Both tabs stay mounted, so the heading id must be per-instance.
+	let {
+		spec,
+		height,
+		color,
+		note = '',
+		title,
+		items,
+		showCi = false,
+		tiedItems = []
+	}: Props = $props();
+	// Both tabs stay mounted, so the heading ids must be per-instance.
 	const headingId = $props.id();
+	const tiedHeadingId = `${headingId}-tied`;
+	let hasTies = $derived(spec.points.some((p) => p.tied));
 	// Hovering or focusing a panel entry shows its point's tooltip on the
 	// chart; hovering a point highlights its panel entry. Clicking an entry
 	// opens the model page; clicking a point pins it.
@@ -46,42 +59,81 @@
 	let hovered = $state<string | null>(null);
 </script>
 
+{#snippet entry(item: FrontierItem)}
+	<li
+		data-model-type={item.modelType}
+		class:active={hovered === item.id}
+		onpointerenter={() => (highlight = item.id)}
+		onpointerleave={() => (highlight = null)}
+		onfocusin={() => (highlight = item.id)}
+		onfocusout={() => (highlight = null)}
+	>
+		<a
+			class="name"
+			href={resolve('/models/[...name=modelName]', { name: modelPath(item.name) })}
+			title={item.name}
+		>
+			<span class="tbl-model-name">{item.displayName}</span>
+		</a>
+		{#if item.variant}
+			<span class="variant">{item.variant}</span>
+		{/if}
+		<span class="detail">{item.detail}</span>
+		<span class="meta">{item.meta}</span>
+	</li>
+{/snippet}
+
 <div class="frontier-chart" style:--frontier={color}>
 	{#if note}
 		<p class="note">{note}</p>
 	{/if}
 	<div class="layout">
 		<div class="chart">
+			<!-- Legend: the tied mark is the rule itself, a light-blue point whose
+			     whisker reaches the frontier line. -->
+			<ul class="legend" aria-label="Legend">
+				<li>
+					<svg width="12" height="12" aria-hidden="true"
+						><circle cx="6" cy="6" r="4.5" class="lg-front" /></svg
+					>{title}
+				</li>
+				{#if hasTies}
+					<li>
+						<svg width="22" height="16" aria-hidden="true">
+							<line x1="1" x2="21" y1="3" y2="3" class="lg-line" />
+							<line x1="11" x2="11" y1="3" y2="14" class="lg-whisker" />
+							<circle cx="11" cy="11" r="4" class="lg-tied" />
+						</svg>Tied: its 95% interval reaches the line
+					</li>
+				{/if}
+				<li>
+					<svg width="12" height="12" aria-hidden="true"
+						><circle cx="6" cy="6" r="4" class="lg-other" /></svg
+					>Other
+				</li>
+			</ul>
 			<ScatterChart {spec} {height} {color} {highlight} {showCi} bind:hovered />
 		</div>
 		{#if items.length > 0}
 			<aside class="panel" aria-labelledby={headingId} style:--panel-max="{height}px">
-				<h3 id={headingId}>{title} <span class="count">{items.length}</span></h3>
-				<ol>
-					{#each items as item (item.id)}
-						<li
-							data-model-type={item.modelType}
-							class:active={hovered === item.id}
-							onpointerenter={() => (highlight = item.id)}
-							onpointerleave={() => (highlight = null)}
-							onfocusin={() => (highlight = item.id)}
-							onfocusout={() => (highlight = null)}
-						>
-							<a
-								class="name"
-								href={resolve('/models/[...name=modelName]', { name: modelPath(item.name) })}
-								title={item.name}
-							>
-								<span class="tbl-model-name">{item.displayName}</span>
-							</a>
-							{#if item.variant}
-								<span class="variant">{item.variant}</span>
-							{/if}
-							<span class="detail">{item.detail}</span>
-							<span class="meta">{item.meta}</span>
-						</li>
-					{/each}
-				</ol>
+				<div class="panel-scroll">
+					<h3 id={headingId}>{title} <span class="count">{items.length}</span></h3>
+					<ol class="front-list">
+						{#each items as item (item.id)}
+							{@render entry(item)}
+						{/each}
+					</ol>
+					{#if tiedItems.length > 0}
+						<h3 id={tiedHeadingId}>
+							Tied with it <span class="count">{tiedItems.length}</span>
+						</h3>
+						<ol class="tied-list" aria-labelledby={tiedHeadingId}>
+							{#each tiedItems as item (item.id)}
+								{@render entry(item)}
+							{/each}
+						</ol>
+					{/if}
+				</div>
 			</aside>
 		{/if}
 	</div>
@@ -132,11 +184,59 @@
 		font-variant-numeric: tabular-nums;
 		line-height: 18px;
 	}
+	.panel-scroll {
+		overflow-y: auto;
+	}
 	ol {
 		margin: 0;
 		padding: 0 6px 6px;
 		list-style: none;
-		overflow-y: auto;
+	}
+	/* Tied models: light-blue dots, no frontier line through them. */
+	.tied-list li::before {
+		background: color-mix(in srgb, var(--primary) 35%, var(--surface));
+		box-shadow: inset 0 0 0 1.2px var(--primary);
+	}
+	.tied-list li::after {
+		display: none;
+	}
+	.tied-list .name {
+		color: var(--text-muted);
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 18px;
+		margin: 0 0 6px;
+		padding: 0;
+		list-style: none;
+		font-size: 12px;
+		color: var(--text-muted);
+	}
+	.legend li {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.lg-front {
+		fill: var(--primary);
+	}
+	.lg-other {
+		fill: var(--text-subtle);
+		fill-opacity: 0.5;
+	}
+	.lg-line {
+		stroke: var(--frontier);
+		stroke-width: 2;
+	}
+	.lg-whisker {
+		stroke: var(--primary-strong);
+		stroke-width: 1.4;
+	}
+	.lg-tied {
+		fill: color-mix(in srgb, var(--primary) 35%, var(--surface));
+		stroke: var(--primary);
+		stroke-width: 1.2;
 	}
 	/* Name on top (long names wrap rather than truncate), details beneath. */
 	.panel li {

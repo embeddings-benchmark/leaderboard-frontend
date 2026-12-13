@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { BenchmarkSummary } from '$lib/types';
+	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 	import {
 		SIZE_FRONTIER_COLOR,
 		performanceSizePlot,
@@ -43,6 +43,23 @@
 			`for a like-for-like frontier.`
 		);
 	});
+	const toItem = (r: SummaryRow) => ({
+		id: rowId(r),
+		name: r.model.name,
+		displayName: r.model.displayName,
+		variant: experimentLabel(r.experiments),
+		modelType: r.model.modelType,
+		detail: fmtScore(scoreOf(r, scoreKey), scoreKey),
+		meta: fmtActiveParams(size(r) as number)
+	});
+	// Models tied with the frontier (Elo), best first.
+	let tiedItems = $derived.by(() => {
+		const ids = new Set(spec.points.filter((p) => p.tied).map((p) => p.id));
+		return summary.rows
+			.filter((r) => ids.has(rowId(r)))
+			.sort((a, b) => (scoreOf(b, scoreKey) ?? 0) - (scoreOf(a, scoreKey) ?? 0))
+			.map(toItem);
+	});
 	// Same models the frontier line connects, best (largest) first.
 	let items = $derived(
 		sizeFrontierRows(summary, scoreKey, sizeAxis)
@@ -67,6 +84,7 @@
 		{note}
 		title="Pareto optimal"
 		{items}
+		{tiedItems}
 		showCi={score.showCi && scoreKey === 'btScore'}
 	/>
 </div>

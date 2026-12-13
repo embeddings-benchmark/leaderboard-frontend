@@ -1,4 +1,4 @@
-import type { BenchmarkSummary, SummaryMetric, SummaryRow } from '$lib/types';
+import type { BenchmarkSummary, SummaryMetric, SummaryRow, TaskMeta } from '$lib/types';
 
 /**
  * Scores and ranks a benchmark's rows over a subset of its tasks, following
@@ -208,4 +208,13 @@ export function primaryMetricLabel(summary: Pick<BenchmarkSummary, 'primaryMetri
 		default:
 			return 'Mean (Task)';
 	}
+}
+
+/**
+ * The task types of `tasks`. The sidebar reads them from the tasks, not from
+ * the summary's `taskTypes`, which the API fills only when it has per-type
+ * results (empty for ViDoRe v3, so its filter showed "Task type 0/0").
+ */
+export function taskTypesFor(tasks: readonly Pick<TaskMeta, 'type'>[]): Set<string> {
+	return new Set(tasks.map((t) => t.type).filter(Boolean));
 }

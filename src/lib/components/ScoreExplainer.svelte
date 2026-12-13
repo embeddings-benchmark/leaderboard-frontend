@@ -98,6 +98,13 @@
 						Borda also only asks <em>who beats whom</em>, but adds up places instead of fitting a
 						rating.
 					</p>
+					<p>
+						<strong>Close to Elo.</strong> Both count the same per-task wins. When every model has a score
+						on every task, Elo's fit depends only on each model's total wins, which is exactly its Borda
+						count, so the two rank models in the same order. They differ only at the edges: Borda follows
+						the filters and leaves out partly evaluated models, while Elo is fitted on the whole benchmark
+						and adds a scale (points apart → how often one wins) and a 95% confidence interval.
+					</p>
 					<ol>
 						<li>
 							<strong>Points per task.</strong> On every task, a model earns one point for each model
@@ -123,10 +130,20 @@
 						This benchmark scores each task over several subsets (for example languages). The mean
 						weighs every task and subset the same.
 					</p>
-				{:else if shown === 'meanTask'}
 					<p>
-						The plain average of the model’s main score on each task. Easy to read, but it mixes
-						metrics, and tasks where scores spread widely pull the mean around more than others.
+						<strong>Limitations.</strong> Easy to understand, but also easy to misread. Subsets whose
+						scores spread widely weigh more than ones where every model scores about the same, so one
+						large gap can outweigh many small wins. Elo and Borda count who wins, so they don’t have this
+						problem.
+					</p>
+				{:else if shown === 'meanTask'}
+					<p>The plain average of the model’s main score on each task.</p>
+					<p>
+						<strong>Limitations.</strong> Easy to understand, but also easy to misread. Tasks whose scores
+						spread widely weigh more than tasks where every model scores about the same, and the mean
+						mixes metrics on different scales. So a model can beat another on 9 of 10 tasks by 1 point
+						each, lose the tenth by 15 points, and still rank below it (0.6 points lower on average).
+						Elo and Borda count who wins each task, so they don’t have this problem.
 					</p>
 					{@render example('Mean')}
 					<p>
@@ -143,6 +160,13 @@
 						Say Tasks 1 and 2 are retrieval and Task 3 is classification. A’s retrieval average is
 						0.70 and its classification 0.90, giving 0.80, more than its Mean (Task) of 0.77 because
 						the single classification task now counts for half.
+					</p>
+					<p>
+						<strong>Limitations.</strong> The same as Mean (Task): tasks whose scores spread widely weigh
+						more, so a large gap on one task can outweigh wins on many others. On top of that, a type
+						with only one or two tasks counts as much as a type with dozens, so a single task can decide
+						a large share of the score, and types report different metrics on different scales. Elo and
+						Borda count who wins each task, so they don’t have the first problem.
 					</p>
 				{/if}
 			</div>

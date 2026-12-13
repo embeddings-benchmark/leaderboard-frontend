@@ -239,6 +239,10 @@ export interface SummaryRow {
 	btScore?: number | null;
 	btScoreLow?: number | null;
 	btScoreHigh?: number | null;
+	// Frontend-only, set by `applyFilters` when ranking by Elo: the ranks this
+	// row's 95% interval allows among the scored rows in view, `[best, worst]`
+	// (`rankRanges` in `$lib/score`). Absent when it is a single rank.
+	rankRange?: [number, number];
 	// Frontend-only, set by `applyFilters`: Borda points over the visible tasks
 	// and rows (sum over tasks of the number of models ranked below; ties split).
 	bordaPoints?: number;

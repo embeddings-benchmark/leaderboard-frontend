@@ -9,7 +9,7 @@
 		...COLUMN_INFO,
 		rank: {
 			title: 'Rank',
-			text: 'Models ranked by the score picked in Rank by (Elo, Borda, Mean (Task) or Mean (TaskType)). Models without that score come last.'
+			text: 'Models ranked by the score picked in Rank by (Elo, Borda, Mean (Task) or Mean (TaskType)). Models without that score come last. Under Elo, the small range is the ranks its 95% interval allows; hover it to see the models it can’t be told apart from.'
 		},
 		model: {
 			title: 'Model',
@@ -142,6 +142,7 @@
 	import {
 		fmtScore,
 		isPartial,
+		rankValueOf,
 		scoreInfo as scoreInfoText,
 		scoreLabel,
 		scoreOf,
@@ -178,6 +179,15 @@
 		info: scoreInfoText(scoreKey, summary)
 	});
 	let explainer = $state<ScoreExplainer>();
+	// Elo rank range under the pointer: the rows it spans get a bracket + tint.
+	// Pinned rows float to the top; the last one draws the divider.
+	let pinnedCount = $derived.by(() => {
+		if (!active || pinnedModels.size === 0) return 0;
+		let n = 0;
+		while (n < renderedRows.length && pinnedModels.has(rowId(renderedRows[n]))) n++;
+		return n;
+	});
+	let rangeHover = $state<[number, number] | null>(null);
 
 	type SortKey =
 		| 'rank'
@@ -822,14 +832,40 @@
 				{/if}
 			</thead>
 			<tbody>
-				{#each renderedRows as row (rowId(row))}
+				{#each renderedRows as row, i (rowId(row))}
 					{@const rid = rowId(row)}
 					{@const sv = scoreOf(row, scoreKey)}
-					<tr class:pinned={pinnedModels.has(rid)}>
+					{@const isPinned = active && pinnedModels.has(rid)}
+					<tr
+						class:pinned={isPinned}
+						class:pin-last={isPinned && i === pinnedCount - 1}
+						class:in-range={rangeHover !== null &&
+							row.rank >= rangeHover[0] &&
+							row.rank <= rangeHover[1]}
+					>
 						<td class="sticky-left">
 							<div class="rank-cell">
-								<PinButton name={rid} />
-								<span class="rank-num">{row.rank}</span>
+								<PinButton name={rid} pinned={isPinned} />
+								{#if rankValueOf(row, scoreKey) == null}
+									<!-- No value for the picked score: listed last, unranked. -->
+									<span class="rank-num rank-none" title="No {scoreInfo.label}">–</span>
+								{:else if row.rankRange}
+									{@const range = row.rankRange}
+									<!-- Elo: the ranks its 95% interval allows; hovering brackets
+									     the rows it can't be told apart from. -->
+									<span
+										class="rank-stack"
+										role="img"
+										aria-label="Rank {row.rank}, could be {range[0]} to {range[1]}"
+										onpointerenter={() => (rangeHover = range)}
+										onpointerleave={() => (rangeHover = null)}
+									>
+										<span class="rank-num">{row.rank}</span>
+										<span class="rank-range">{range[0]}–{range[1]}</span>
+									</span>
+								{:else}
+									<span class="rank-num">{row.rank}</span>
+								{/if}
 							</div>
 						</td>
 						<th
@@ -990,6 +1026,7 @@
 		bind:this={modelTipPortal}
 		paretoModels={summary.paretoModels}
 		paretoRanges={summary.paretoRanges}
+		{scoreKey}
 	/>
 
 	<!-- Per-cell openness breakdown — same card-style meter + dimensions. -->
@@ -1111,6 +1148,30 @@
 		gap: 8px;
 		padding: 4px 8px;
 	}
+	.rank-stack {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+	}
+	.rank-range {
+		font-size: 10.5px;
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	.rank-none {
+		color: var(--text-subtle);
+		font-weight: 600;
+	}
+	/* Rows inside the hovered rank range: tinted, with a bar down the rank
+	   column that reads as one bracket across them. */
+	tr.in-range > :is(td, th) {
+		background-color: color-mix(in srgb, var(--primary) 8%, var(--surface));
+	}
+	tr.in-range > td.sticky-left {
+		box-shadow: inset 3px 0 0 var(--primary);
+	}
 	/* Combined pin + rank column. Single source of truth for the
 	   column width — `.sticky-model` reads the same token for its
 	   `left` offset so the two columns butt cleanly regardless of
@@ -1207,26 +1268,6 @@
 	   followed by its bar, so the header sits over the number. */
 	.score-head-inner.sort-btn {
 		justify-content: flex-start;
-	}
-	/* "Learn more" at the end of the score column's tip. */
-	.tip-learn-more {
-		display: block;
-		margin-top: 6px;
-		padding: 0;
-		border: none;
-		background: none;
-		font: inherit;
-		font-weight: 600;
-		color: var(--primary-strong);
-		cursor: pointer;
-	}
-	.tip-learn-more:hover {
-		text-decoration: underline;
-	}
-	.tip-learn-more:focus-visible {
-		outline: 2px solid var(--primary);
-		outline-offset: 2px;
-		border-radius: 2px;
 	}
 	.score-cell-inner {
 		display: flex;

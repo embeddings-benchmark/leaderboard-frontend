@@ -11,8 +11,8 @@
 	</p>
 	<ol>
 		<li>
-			<strong>Head-to-head per task.</strong> On every task, each pair of models plays one round: the
-			higher score wins, equal scores tie (half a win each).
+			<strong>Wins per task.</strong> On every task, each pair of models plays one round: the higher score
+			wins, equal scores tie (half a win each).
 		</li>
 		<li>
 			<strong>Missing scores.</strong> A model evaluated on a task beats one that wasn't, so skipping
@@ -22,13 +22,13 @@
 			<strong>Bradley-Terry fit.</strong> Wins are summed over tasks and a Bradley-Terry model finds the
 			strength for each model that best explains all the results, then rescales it to an Elo-style number
 			where the average over every model listed is 1000. Models with missing tasks lose those matchups
-			and pull that average down, so fully evaluated models usually score above 1000. A 400-point gap
-			means the stronger model is expected to win about 91% of matchups.
+			and pull that average down, so fully evaluated models usually score above 1000. A model 400 points
+			ahead of another is expected to score higher on about 91% of tasks.
 		</li>
 		<li>
-			<strong>Uncertainty.</strong> The bar next to each score in the table is a 95% bootstrap interval:
-			tasks are resampled with replacement and the fit repeated. Close ratings with overlapping intervals
-			aren't reliably ordered.
+			<strong>Uncertainty.</strong> Shown as the 95% confidence interval, found by bootstrapping: tasks
+			are resampled with replacement and the fit repeated. Close ratings with overlapping intervals aren't
+			reliably ordered.
 		</li>
 	</ol>
 	<p class="example-title">Example — 3 models, 3 tasks (higher is better)</p>

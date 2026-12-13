@@ -211,28 +211,33 @@
 			}))}
 		/>
 	{/if}
-	<table class="sr-only">
-		<caption>{ariaLabel}{metric ? ` (${metric})` : ''}</caption>
-		<thead>
-			<tr>
-				<th scope="col">Context length (tokens)</th>
-				{#each lines as l (l.id)}<th scope="col">{l.label}</th>{/each}
-			</tr>
-		</thead>
-		<tbody>
-			{#each lengths as len, i (len)}
+	<!-- A table ignores .sr-only's 1px box, so the wrapper hides it
+	     (it widened the page). -->
+	<div class="sr-only">
+		<table>
+			<caption>{ariaLabel}{metric ? ` (${metric})` : ''}</caption>
+			<thead>
 				<tr>
-					<th scope="row">{len.toLocaleString()}</th>
-					{#each lines as l (l.id)}<td>{l.values[i] === null ? '—' : l.values[i]!.toFixed(1)}</td
+					<th scope="col">Context length (tokens)</th>
+					{#each lines as l (l.id)}<th scope="col">{l.label}</th>{/each}
+				</tr>
+			</thead>
+			<tbody>
+				{#each lengths as len, i (len)}
+					<tr>
+						<th scope="row">{len.toLocaleString()}</th>
+						{#each lines as l (l.id)}<td>{l.values[i] === null ? '—' : l.values[i]!.toFixed(1)}</td
+							>{/each}
+					</tr>
+				{/each}
+				<tr>
+					<th scope="row">Max tokens</th>
+					{#each lines as l (l.id)}<td>{l.maxTokens ? l.maxTokens.toLocaleString() : '—'}</td
 						>{/each}
 				</tr>
-			{/each}
-			<tr>
-				<th scope="row">Max tokens</th>
-				{#each lines as l (l.id)}<td>{l.maxTokens ? l.maxTokens.toLocaleString() : '—'}</td>{/each}
-			</tr>
-		</tbody>
-	</table>
+			</tbody>
+		</table>
+	</div>
 </div>
 
 <style>

@@ -46,6 +46,7 @@
 	import HoverPortal from './HoverPortal.svelte';
 	import ModalityIcon from './ModalityIcon.svelte';
 	import { fmtParetoRange, paretoStatus, type ParetoRange } from '$lib/pareto';
+	import { scoreFn, type ScoreKey } from '$lib/score';
 	import { rowId } from '$lib/format';
 
 	interface Props {
@@ -57,11 +58,14 @@
 		// best pick for, shown in the same row ("Best for 3.6 B–6.9 B active
 		// params" — the row label already says it's Pareto optimal).
 		paretoRanges?: ReadonlyMap<string, ParetoRange>;
+		// The score the frontier was built on (the page's Rank by), so the row
+		// agrees with the table's Pareto tag. Mean (Task) when omitted.
+		scoreKey?: ScoreKey;
 	}
-	let { paretoModels, paretoRanges }: Props = $props();
+	let { paretoModels, paretoRanges, scoreKey }: Props = $props();
 
 	function paretoValue(row: SummaryRow): string {
-		const pareto = paretoStatus(row, paretoModels);
+		const pareto = paretoStatus(row, paretoModels, scoreKey ? scoreFn(scoreKey) : undefined);
 		if (pareto == null) return '—';
 		if (!pareto) return 'No';
 		const range = paretoRanges?.get(rowId(row));

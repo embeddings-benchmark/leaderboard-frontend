@@ -11,7 +11,7 @@
 
 <ShareMeta
 	title="Benchmark Overview"
-	description="MTEB Leaderboard home — featured Multilingual / Retrieval / English benchmark winners plus spotlights from the language, modality, retrieval, and domain-specific sections."
+	description="MTEB Leaderboard home — featured Multilingual / Retrieval / English benchmark winners plus two benchmarks from each of the language, modality, retrieval, and domain-specific sections."
 />
 
 <main id="main-content" tabindex="-1" class="page">

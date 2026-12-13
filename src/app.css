@@ -1073,3 +1073,25 @@ code {
 		animation: none;
 	}
 }
+
+/* "Learn more" at the end of a score explainer tip (Summary table header,
+   /compare's Elo axis); opens `ScoreExplainer`. */
+.tip-learn-more {
+	display: block;
+	margin-top: 6px;
+	padding: 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-weight: 600;
+	color: var(--primary-strong);
+	cursor: pointer;
+}
+.tip-learn-more:hover {
+	text-decoration: underline;
+}
+.tip-learn-more:focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+	border-radius: 2px;
+}

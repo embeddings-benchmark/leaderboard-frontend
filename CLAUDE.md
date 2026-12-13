@@ -35,18 +35,18 @@ Read via `$env/static/public` (build-time inlined):
 
 `/explorer` prefix is gone — every route is at the site root.
 
-| Route                           | Purpose                                                                             |
-| ------------------------------- | ----------------------------------------------------------------------------------- |
-| `/`                             | Three featured `PrimaryLeaderTile`s + a 2×2 of `SectionTile`s (two spotlights each) |
-| `/benchmarks`                   | Catalog + sidebar filters (Modality / Task type / Domain)                           |
-| `/benchmark/[name]`             | Hero + tabs (Summary / Perf×Size / Perf×Time / Per task / Per language / Info)      |
-| `/models` + `/models/[...name]` | Index + detail. Rest-param accepts `org/name` (validated by `params/modelName.ts`)  |
-| `/tasks` + `/tasks/[name]`      | Index + detail, sidebar mirrors `/benchmarks`                                       |
-| `/compare`                      | Up to 4 models, read like a model release (see **Compare** below)                   |
+| Route                           | Purpose                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| `/`                             | Three featured `PrimaryLeaderTile`s + a 2×2 of `SectionTile`s (two random benchmarks each) |
+| `/benchmarks`                   | Catalog + sidebar filters (Modality / Task type / Domain)                                  |
+| `/benchmark/[name]`             | Hero + tabs (Summary / Perf×Size / Perf×Time / Per task / Per language / Info)             |
+| `/models` + `/models/[...name]` | Index + detail. Rest-param accepts `org/name` (validated by `params/modelName.ts`)         |
+| `/tasks` + `/tasks/[name]`      | Index + detail, sidebar mirrors `/benchmarks`                                              |
+| `/compare`                      | Up to 4 models, read like a model release (see **Compare** below)                          |
 
 **URL slugs:** detail routes use readable slugs (`MTEB(eng, v2)` → `/benchmark/MTEB-eng-v2`) from `slug()` / `modelPath()` in `format.ts`; always build entity links through them. Slugs are lossy, so loaders map them back via the prerendered `/slugs/{kind}.json` index (`loadSlugIndex` + `resolveSlugParam`); the build fails on a slug collision. Old raw-name URLs still prerender (for link previews) and redirect to the slug in the browser, keeping the query string.
 
-**Home spotlights:** each `SectionTile` shows two random benchmarks of its menu section (description, model / task counts, modalities, all from the menu payload, so no scores are fetched). The random pick lands after mount (fade-in), so hydration matches the prerendered HTML.
+**Home tiles:** each `SectionTile` shows two random benchmarks of its menu section (description, model / task counts, modalities, all from the menu payload, so no scores are fetched), with no label; a grey shuffle mark by the cards (not a button) says the pick is random. The random pick lands after mount (fade-in), so hydration matches the prerendered HTML.
 
 **Benchmark names:** several versions share a display name ("English" is `MTEB(eng, v1)` and `MTEB(eng, v2)`), so tiles and the catalog table add a `.bench-version` tag from `benchmarkVersion()`; prose uses `benchmarkLabel()` ("English v2"). Don't show the exact name outside the benchmark hero. Benchmark icons from the API are not rendered.
 
@@ -119,6 +119,7 @@ All charts are hand-drawn SVG; there is no chart library.
 - **Languages.** Ranked against the field per language (`languageExtremes`), not by raw score, which mostly tracks how hard a language is.
 - **Selected tasks.** Scores come from `/tasks/{name}/scores` (the task's full score, as on its page), so the picker offers the whole task catalog. The ⚠ also counts a loaded benchmark's `trainedOnTasks`, which flags related datasets the task endpoint doesn't. Task names open `TaskHoverPortal` (shared with `PerTaskTab`).
 - **Tooltips + a11y.** Chart hovers use `ChartTip` (the `.chart-tip` shell in `app.css`, shared with `ScatterChart`). Each `DotRows` row is one tab stop (`role="img"`, its label reads every model); the radar and long-context charts are `role="slider"` over their spokes / lengths with an `aria-valuetext` readout, plus a visually hidden table. The tasks / details grids are ARIA tables whose rows are `display: contents`. `tests/compare-sections.e2e.ts` runs axe on the page.
+- **Section nav.** At ≥ 1200 px an "On this page" column (`OnThisPage.svelte`, mteb docs style) lists the `h2[data-toc][id]` headings inside the sections, read from the DOM so sections the page skips drop out, and marks the one in view.
 - **URL.** `?model=`, `?benchmark=` and `?task=` are written only once edited; `?focus=` (languages), `?types=` (task types) and `?heldout=` only when not the default.
 
 ## Theme + style system
@@ -130,6 +131,7 @@ All charts are hand-drawn SVG; there is no chart library.
   - **Modality** — text=teal, image=blue, audio=amber, video=purple
 - **Heat-shading** on score cells uses the shared `heat(score, min, max)` in `src/lib/format.ts` (returns `color-mix(in srgb, var(--heat) <pct>%, transparent)`). Bounds via `minOf` / `maxOf`. Don't duplicate.
 - Best-in-column is **bold only**, not orange — the cell already wears its heat color.
+- **Pinning stays cheap:** the divider under pinned rows is an inset shadow on `tr.pin-last` (a border relaid out every table); hidden tabs pass `pinned={active && …}` so they ignore pins; Per task / Per language rows are `.no-zebra` (the class on the row keeps them out of the `:nth-child(even)` stripe rules, which otherwise restyle every row when one moves).
 
 ## Cards + sticky shelves
 
@@ -158,7 +160,7 @@ The `SummaryTable` column-header tooltip is **not** a child of the `<th>`. It's 
 
 ## URL state
 
-Anything shareable / reloadable lives in the URL. `sort.svelte.ts`, `filters.svelte.ts` (microtask-debounced via `doSync()`), and `pinned.svelte.ts` (`?pin=`) all sync via `replaceState()` from `$app/navigation` — never `pushState` (filter toggles don't deserve back-history). `ShareUrlButton` just reads `page.url.href`.
+Anything shareable / reloadable lives in the URL. `sort.svelte.ts`, `filters.svelte.ts` (microtask-debounced via `doSync()`), and `pinned.svelte.ts` (`?pin=`) all sync via `replaceState()` from `$app/navigation` — never `pushState` (filter toggles don't deserve back-history). `ShareUrlButton` just reads `page.url.href`. `updateUrl` retries on the next tick when `replaceState` throws because the router isn't ready yet (a write during hydration, e.g. dropping an unknown `?tab=`, used to leave the page on its skeleton).
 
 ## Static adapter
 
@@ -184,7 +186,8 @@ Types in `src/lib/types.ts` match FastAPI schemas one-to-one (pydantic camelCase
 - `TaskMeta`: `type`, `simplifiedType`, `languages`, `domains`, `modalities`, `description`, dataset metadata, `numModels`.
 - `TaskMeta.mainScore` is mteb's raw metric key (`ndcg_at_10`); always display it through `fmtMetric()` (`$lib/metric.ts`). `metric.test.ts` checks the live catalog (when `PUBLIC_API_URL` is set, as in CI) against a reviewed table, so a new metric fails the test until its label is checked and added.
 - `SummaryRow.btScore` / `btScoreLow` / `btScoreHigh`: Bradley-Terry score, shown as "Elo" throughout the site (Elo-like scale where the mean over all models, partial ones included, is 1000, so fully evaluated models sit above it) with 95% bootstrap interval, computed by the API over the full benchmark (`mteb/benchmarks/_bradley_terry.py`). Deliberately **not** refitted client-side: sidebar filters keep the API values. Explainer lives in `BtScoreExplainer.svelte`, shown in the score explanation dialog (`ScoreExplainer`).
-- **Picked score** (`$lib/score.ts`, store `stores/score.svelte.ts`, `?score=`, default BT): Elo / Borda / Mean (Task) / Mean (TaskType), chosen in the "Rank by" select in the benchmark page's toolbar row (with the search bar on table tabs and the X axis on Perf×Size), on every tab but Task information. The Summary table's score column header names the pick and sorts like any other header; its tooltip is the one-line `scoreInfo` plus a "Learn more" button that opens `ScoreExplainer`, a Cite-style dialog explaining each score with a worked example. The chart tabs have no Y-axis picker. `applyFilters(summary, scoreKey)` attaches `bordaPoints` to every row, re-ranks by the picked score _before_ the name search, and computes the Pareto tag over (active params, picked score). Perf×Size's x axis (`?x=total`) switches active/total params; its plotted frontier follows that axis, the table tag stays on active params.
+- **Picked score** (`$lib/score.ts`, store `stores/score.svelte.ts`, `?score=`, default Elo): Elo / Borda / Mean (Task) / Mean (TaskType), chosen in the "Rank by" select in the benchmark page's toolbar row (with the search bar on table tabs and the X axis on Perf×Size), on every tab but Task information. The Summary table's score column header names the pick and sorts like any other header; its tooltip is the one-line `scoreInfo` plus a "Learn more" button that opens `ScoreExplainer`, a Cite-style dialog explaining each score with a worked example. The chart tabs have no Y-axis picker. `applyFilters(summary, scoreKey)` attaches `bordaPoints` to every row, re-ranks by the picked score _before_ the name search, and computes the Pareto tag over (active params, picked score). Perf×Size's x axis (`?x=total`) switches active/total params; its plotted frontier follows that axis, the table tag stays on active params. Borda on the unfiltered view is ranked from the frontend's own points too (the API's Borda rank counts partly run tasks until mteb#5712); HUME keeps its order. Rows with no value for the pick show "–" as rank.
+- **Statistical ties (Elo only).** `rankRanges` sets `rankRange: [best, worst]` from interval overlap (the rank cell shows it under the rank; hovering it tints + brackets the rows in range). On the charts, `markTies` marks off-frontier points whose upper bound reaches the frontier at their x: light blue, a legend whose mark is the rule, the hovered one's whisker drawn up to the line, and a "Tied with it" list under the side panel's frontier. `?ci=1` (the "95% CI" switch, Elo only) draws every point's whisker.
 - Summary: adds `tasksMeta: TaskMeta[]` and per-row `trainedOnTasks: string[]` (drives ⚠️ warning in `PerTaskTab`).
 
 ## Accessibility

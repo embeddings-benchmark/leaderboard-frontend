@@ -1,11 +1,13 @@
 <script lang="ts">
-	// One home-page section (Language, Modality, …) as a tile: two spotlight
+	// One home-page section (Language, Modality, …) as a tile: two featured
 	// benchmarks (description, counts, modalities), picked at random on each
-	// visit, and the others as links. "Show all" grows the tile in place (same column)
+	// visit (a grey shuffle mark by the cards says so), and the others as
+	// links. "Show all" grows the tile in place (same column)
 	// to list every benchmark.
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import ChevronDown from 'lucide-svelte/icons/chevron-down';
+	import Shuffle from 'lucide-svelte/icons/shuffle';
 	import { fmtCompact, slug, sortModalities } from '$lib/format';
 	import { isBenchmark, type Benchmark, type MenuEntry } from '$lib/types';
 	import MarkdownText from './MarkdownText.svelte';
@@ -47,12 +49,12 @@
 		return out;
 	}
 
-	let picks = $derived.by(() => {
-		// Prefer benchmarks with results to show.
+	// Prefer benchmarks with results to show.
+	let pool = $derived.by(() => {
 		const withModels = benchmarks.filter((b) => (b.numModels ?? 0) > 0);
-		const pool = withModels.length >= SPOTLIGHTS ? withModels : benchmarks;
-		return (seed === null ? pool : shuffled(pool, seed)).slice(0, SPOTLIGHTS);
+		return withModels.length >= SPOTLIGHTS ? withModels : benchmarks;
 	});
+	let picks = $derived((seed === null ? pool : shuffled(pool, seed)).slice(0, SPOTLIGHTS));
 	let others = $derived(benchmarks.filter((b) => !picks.includes(b)));
 	let bodyId = $derived(`section-${slug(entry.name)}`);
 </script>
@@ -92,8 +94,12 @@
 				{/each}
 			</ul>
 		{:else}
-			<div class="spotlight">
-				<span class="eyebrow">Spotlight</span>
+			<div class="featured">
+				<!-- Not a control: marks the pair as a random pick (new on each visit). -->
+				<span class="random-mark" title="Picked at random on each visit">
+					<Shuffle size={14} aria-hidden="true" />
+					<span class="sr-only">Two benchmarks picked at random</span>
+				</span>
 				<div class="spots" class:ready={seed !== null}>
 					{#each picks as b (b.name)}
 						<a class="spot" href={resolve('/benchmark/[name]', { name: slug(b.name) })}>
@@ -218,6 +224,21 @@
 	.toggle:hover {
 		background: var(--primary-soft);
 	}
+	/* Sits in the gap above the cards' top-right corner, beside the description. */
+	.featured {
+		position: relative;
+	}
+	.random-mark {
+		position: absolute;
+		right: 2px;
+		top: -17px;
+		display: inline-flex;
+		color: var(--text-subtle);
+	}
+	.toggle:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: 1px;
+	}
 	.toggle :global(.chev) {
 		transition: transform 0.15s ease;
 	}
@@ -239,7 +260,7 @@
 		flex-direction: column;
 		gap: 18px;
 	}
-	.spotlight,
+	.featured,
 	.also {
 		display: flex;
 		flex-direction: column;
