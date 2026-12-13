@@ -31,6 +31,7 @@ const REVIEWED: Record<string, string> = {
 	robustness_at_10: 'Robustness@10',
 	max_over_subqueries_map_at_1000: 'Max over subqueries MAP@1000',
 	ravenea_ndcg_at_5: 'RAVENEA nDCG@5',
+	inspire_recall_at_10: 'INSPIRE recall@10',
 	evve_avg_map: 'EVVE avg. MAP',
 	'p-MRR': 'p-MRR',
 	accuracy: 'Accuracy',

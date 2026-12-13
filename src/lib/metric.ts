@@ -25,7 +25,8 @@ const TOKENS: Record<string, string> = {
 	euclidean: 'Euclidean',
 	manhattan: 'Manhattan',
 	evve: 'EVVE',
-	ravenea: 'RAVENEA'
+	ravenea: 'RAVENEA',
+	inspire: 'INSPIRE'
 };
 
 // Whole-key overrides where token-by-token reads wrong.
