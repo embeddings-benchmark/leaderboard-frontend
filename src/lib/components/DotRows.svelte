@@ -91,7 +91,7 @@
 	}: Props = $props();
 
 	// Height of one model's lane: fits a dot or a one-line note.
-	const LANE = 14;
+	const LANE = 12;
 	const pct = (v: number) =>
 		Math.max(0, Math.min(100, ((v - domain[0]) / (domain[1] - domain[0] || 1)) * 100));
 	let lanes = $derived(series.length);
@@ -206,10 +206,13 @@
 	aria-label={ariaLabel}
 >
 	{@render axis('top')}
-	{#each groups as g (g.title)}
-		{#if g.title || g.kind}
+	{#each groups as g, gi (g.title)}
+		<!-- Groups with a kind get one heading per kind ("Domain"), and the group
+		     ("Law") moves into each row's sub-line: most groups hold a single
+		     benchmark, so a heading per group nearly doubled the height. -->
+		{#if g.kind ? g.kind !== groups[gi - 1]?.kind : g.title}
 			<div class="group-title">
-				{#if g.kind}<span class="group-kind">{g.kind}</span>{/if}<span>{g.title}</span>
+				{#if g.kind}<span class="group-kind">{g.kind}</span>{:else}<span>{g.title}</span>{/if}
 			</div>
 		{/if}
 		{#each g.rows as r (r.key)}
@@ -225,7 +228,11 @@
 							>{r.label}{#if r.tag}<span class="bench-version">{r.tag}</span>{/if}</span
 						>
 					{/if}
-					{#if r.sub}<span class="sub">{r.sub}</span>{/if}
+					{#if r.sub || (g.kind && g.title)}<span class="sub"
+							>{#if g.kind && g.title}<span class="sub-group">{g.title}</span>{#if r.sub}<span
+										aria-hidden="true">&nbsp;·&nbsp;</span
+									>{/if}{/if}{r.sub ?? ''}</span
+						>{/if}
 				</div>
 				<!-- One tab stop per row: focus shows the same tooltip as hover, and
 				     the accessible name reads out every series. Focus only reveals the
@@ -412,7 +419,7 @@
 		grid-template-areas: 'label track x';
 		gap: 12px;
 		align-items: center;
-		padding: 5px 0;
+		padding: 3px 0;
 		border-top: 1px solid var(--border);
 	}
 	.has-side .row {
@@ -452,7 +459,7 @@
 		display: flex;
 		align-items: baseline;
 		gap: 8px;
-		padding: 18px 0 6px;
+		padding: 14px 0 4px;
 		font-size: 13.5px;
 		font-weight: 700;
 		color: var(--ink-strong);
@@ -487,6 +494,13 @@
 	.sub {
 		font-size: 11.5px;
 		color: var(--text-subtle);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.sub-group {
+		color: var(--text-muted);
+		font-weight: 600;
 	}
 	.track {
 		position: relative;
@@ -573,9 +587,9 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 11px;
+		font-size: 10.5px;
 		font-style: italic;
-		line-height: 1.3;
+		line-height: 12px;
 		color: color-mix(in srgb, var(--c) 70%, var(--text-subtle));
 		/* Hides the grid lines behind it; the page colour, so no visible box. */
 		z-index: 1;

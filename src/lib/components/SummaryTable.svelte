@@ -142,7 +142,6 @@
 	import {
 		fmtScore,
 		isPartial,
-		rankValueOf,
 		scoreInfo as scoreInfoText,
 		scoreLabel,
 		scoreOf,
@@ -517,7 +516,12 @@
 		y: 0
 	});
 	type ModelTip = {
-		showFor: (t: HTMLElement, row: SummaryRow, requiredModalities?: string[]) => void;
+		showFor: (
+			t: HTMLElement,
+			row: SummaryRow,
+			requiredModalities?: string[],
+			note?: string
+		) => void;
 		hide: () => void;
 	};
 	let modelTipPortal = $state<ModelTip | undefined>(undefined);
@@ -555,7 +559,24 @@
 
 	function showModelTip(e: PointerEvent | FocusEvent, row: SummaryRow) {
 		if (!isBoundaryCross(e)) return;
-		modelTipPortal?.showFor(e.currentTarget as HTMLElement, row, benchmarkModalities);
+		modelTipPortal?.showFor(
+			e.currentTarget as HTMLElement,
+			row,
+			benchmarkModalities,
+			unrankedNote(row)
+		);
+	}
+	// Why a row without a score is unranked, for the bottom of its hover.
+	function unrankedNote(row: SummaryRow): string | undefined {
+		if (scoreOf(row, scoreKey) != null) return undefined;
+		const missing = summary.tasks.filter((t) => typeof row.scoresByTask[t] !== 'number').length;
+		if (missing > 0)
+			return `Unranked: missing results on ${missing} of ${summary.tasks.length} ${
+				summary.tasks.length === 1 ? 'task' : 'tasks'
+			}.`;
+		return scoreKey === 'btScore'
+			? 'Unranked: missing results on tasks hidden by the filters (Elo needs every task).'
+			: 'Unranked: missing results.';
 	}
 	function hideModelTip(e?: PointerEvent | FocusEvent) {
 		if (e && !isBoundaryCross(e)) return;
@@ -837,6 +858,7 @@
 					{@const sv = scoreOf(row, scoreKey)}
 					{@const isPinned = active && pinnedModels.has(rid)}
 					<tr
+						class:unranked={sv == null}
 						class:pinned={isPinned}
 						class:pin-last={isPinned && i === pinnedCount - 1}
 						class:in-range={rangeHover !== null &&
@@ -846,9 +868,10 @@
 						<td class="sticky-left">
 							<div class="rank-cell">
 								<PinButton name={rid} pinned={isPinned} />
-								{#if rankValueOf(row, scoreKey) == null}
-									<!-- No value for the picked score: listed last, unranked. -->
-									<span class="rank-num rank-none" title="No {scoreInfo.label}">–</span>
+								{#if sv == null}
+									<!-- No score for the pick (missing results): listed last, unranked;
+									     the model hover says what's missing. -->
+									<span class="rank-num rank-none" title="Unranked: missing results">–</span>
 								{:else if row.rankRange}
 									{@const range = row.rankRange}
 									<!-- Elo: the ranks its 95% interval allows; hovering brackets
@@ -925,7 +948,7 @@
 								<span
 									class="score-value"
 									title={isPartial(row, scoreKey)
-										? 'Not evaluated on every task, so no score is shown (still ranked by it)'
+										? 'Not evaluated on every task, so it has no score and no rank'
 										: undefined}>{fmtScore(sv, scoreKey)}</span
 								>
 								{#if sv != null}
@@ -1159,6 +1182,11 @@
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+	}
+	/* Unranked rows (missing results): the name is greyed out (still a link);
+	   the rank shows "–". */
+	tr.unranked :global(:is(.tbl-model-name, .tbl-model-org, .tbl-model-sep)) {
+		color: var(--text-subtle);
 	}
 	.rank-none {
 		color: var(--text-subtle);

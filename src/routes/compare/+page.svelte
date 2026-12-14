@@ -1843,20 +1843,25 @@
 	}
 
 	/* Held-out check ------------------------------------------------------- */
+	/* The chart sizes to its column, so the list stays beside it; it only
+	   moves below the chart on phones. */
 	.held-out-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
+		display: grid;
+		grid-template-columns: minmax(0, 760px) minmax(160px, 220px);
+		align-items: start;
 		gap: 16px 32px;
 	}
-	.held-out-row :global(.held-out) {
-		flex: 1 1 480px;
+	@media (max-width: 640px) {
+		.held-out-row {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	.held-out-list {
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-		flex: 0 1 260px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 		margin: 8px 0 0;
 		padding: 0;
 		list-style: none;

@@ -624,13 +624,17 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		[...filters.domains].sort().join('|'),
 		[...filters.modalities].sort().join('|'),
 		[...filters.tasks].sort().join('|'),
+		filters.availableTaskTypes.length,
 		filters.availableDomains.length,
 		filters.availableModalities.length
 	].join('§');
 	const cached = _narrowingCache.get(summary);
 	if (cached && cached.signature === sig) return cached;
 
-	const fullTypes = isFullSet(filters.taskTypes, summary.taskTypes);
+	// Against the sidebar's own list (the tasks' types), not `summary.taskTypes`:
+	// that one is the API's summary-table aggregation and can differ (empty on
+	// ViDoRe v3).
+	const fullTypes = isFullSet(filters.taskTypes, filters.availableTaskTypes);
 	const fullDomains = isFullSet(filters.domains, filters.availableDomains);
 	const fullModalities = isFullSet(filters.modalities, filters.availableModalities);
 	const fullTasks = isFullSet(filters.tasks, summary.tasks);

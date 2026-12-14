@@ -127,10 +127,11 @@ test.describe('/compare across benchmarks', () => {
 		await page.goto('/compare');
 		await waitForCompareReady(page);
 		const plot = benchmarkPlot(page);
-		// Modality groups first, then domains and retrieval skills, each tagged.
+		// One heading per kind: modalities first, then domains and retrieval
+		// skills; the group itself is in each row's sub-line.
 		const titles = await plot.locator('.group-title').allTextContents();
-		expect(titles.indexOf('ModalityText')).toBeLessThan(titles.indexOf('DomainLaw'));
-		expect(titles).toContain('Retrieval skillLong context');
+		expect(titles).toEqual(['Modality', 'Domain', 'Retrieval skill']);
+		await expect(plot.locator('.sub-group', { hasText: 'Long context' })).toBeVisible();
 		// Two models with BT scores on the mock text benchmarks.
 		await expect(plot.getByRole('img', { name: /Elo \d/ }).first()).toBeVisible({
 			timeout: 15_000
