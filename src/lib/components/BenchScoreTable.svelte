@@ -10,6 +10,7 @@
 		experiments?: Record<string, unknown> | null;
 		benchmarkName: string;
 		benchmarkDisplay: string;
+		version: string | null;
 		rank: number;
 		meanTask: number | null;
 		meanTaskType: number | null;
@@ -23,16 +24,7 @@
 	import { stickyHead } from '$lib/actions/sticky-head';
 	import { stickyHScroll } from '$lib/actions/sticky-hscroll';
 	import { createSortState } from '$lib/stores/sort.svelte';
-	import {
-		benchmarkVersion,
-		experimentLabel,
-		fmtPct,
-		fmtZeroShot,
-		heat,
-		maxOf,
-		minOf,
-		slug
-	} from '$lib/format';
+	import { experimentLabel, fmtPct, fmtZeroShot, heat, maxOf, minOf, slug } from '$lib/format';
 	import SortHeader from './SortHeader.svelte';
 
 	interface Props {
@@ -108,9 +100,7 @@
 						>
 							{s.benchmarkDisplay}
 							<!-- Versions share a display name ("English" is v1 and v2). -->
-							{#if benchmarkVersion(s.benchmarkName, s.benchmarkDisplay)}<span class="bench-version"
-									>{benchmarkVersion(s.benchmarkName, s.benchmarkDisplay)}</span
-								>{/if}
+							{#if s.version}<span class="bench-version">{s.version}</span>{/if}
 							{#if s.experiments}
 								({experimentLabel(s.experiments)}){/if}
 						</a>

@@ -117,7 +117,7 @@
 			out.push({
 				key,
 				display: head.displayName,
-				version: family.length > 1 ? null : benchmarkVersion(b.name, b.displayName),
+				version: family.length > 1 ? null : benchmarkVersion(b),
 				versions: family.length > 1 ? family : []
 			});
 		}

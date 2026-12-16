@@ -15,15 +15,14 @@
 			wins, equal scores tie (half a win each).
 		</li>
 		<li>
-			<strong>Missing scores.</strong> A model evaluated on a task beats one that wasn't, so skipping
-			tasks never inflates a rating. Two models that both lack a task tie on it.
+			<strong>Missing scores.</strong> A pair only plays when both models have a score on that task. A
+			missing result contributes no win, loss or draw. Only fully evaluated models receive an Elo rank.
 		</li>
 		<li>
 			<strong>Bradley-Terry fit.</strong> Wins are summed over tasks and a Bradley-Terry model finds the
 			strength for each model that best explains all the results, then rescales it to an Elo-style number
-			where the average over every model listed is 1000. Models with missing tasks lose those matchups
-			and pull that average down, so fully evaluated models usually score above 1000. A model 400 points
-			ahead of another is expected to score higher on about 91% of tasks.
+			where the average over every model listed is 1000. A model 400 points ahead of another is expected
+			to score higher on about 91% of tasks.
 		</li>
 		<li>
 			<strong>Uncertainty.</strong> Shown as the 95% confidence interval, found by bootstrapping: tasks
@@ -37,17 +36,15 @@
 			<tr><th></th><th>Task 1</th><th>Task 2</th><th>Task 3</th><th>Wins</th></tr>
 		</thead>
 		<tbody>
-			<tr><th scope="row">A</th><td>0.80</td><td>0.60</td><td>0.90</td><td>5 of 6</td></tr>
-			<tr><th scope="row">B</th><td>0.70</td><td>0.65</td><td>—</td><td>3 of 6</td></tr>
-			<tr><th scope="row">C</th><td>0.50</td><td>—</td><td>0.40</td><td>1 of 6</td></tr>
+			<tr><th scope="row">A</th><td>0.80</td><td>0.60</td><td>0.90</td><td>3 of 4</td></tr>
+			<tr><th scope="row">B</th><td>0.70</td><td>0.65</td><td>—</td><td>2 of 3</td></tr>
+			<tr><th scope="row">C</th><td>0.50</td><td>—</td><td>0.40</td><td>0 of 3</td></tr>
 		</tbody>
 	</table>
 	<p>
-		Each task has 3 pairings, 9 in total. A has the highest scores overall but loses to B on Task 2
-		(0.60 vs 0.65), so it wins 5 of its 6 pairings. B wins 3 (it beats C on Tasks 1 and 2, and A on
-		Task 2) — it has no Task 3 score, so it loses both Task 3 pairings. C wins just 1: its only win
-		is over B on Task 3, where B has no score. These counts, not the raw scores, determine the
-		ratings.
+		All three models play on Task 1. Only A and B play on Task 2, and only A and C play on Task 3. A
+		wins three of its four comparisons. B beats C on Task 1 and A on Task 2. C loses all three
+		comparisons.
 	</p>
 	<p class="note">
 		Elo is fitted on the full benchmark (all models and tasks) and doesn't change when you narrow

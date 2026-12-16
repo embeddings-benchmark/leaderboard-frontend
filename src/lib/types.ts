@@ -45,7 +45,8 @@ export interface CustomGrouping {
 export interface Benchmark {
 	name: string;
 	displayName: string;
-	icon?: string;
+	version?: string | null;
+	icon?: string | null;
 	description: string;
 	reference?: string;
 	citation?: string;

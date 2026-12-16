@@ -38,7 +38,7 @@
 		</thead>
 		<tbody>
 			{#each rows as b (b.name)}
-				{@const version = benchmarkVersion(b.name, b.displayName)}
+				{@const version = benchmarkVersion(b)}
 				<tr>
 					<th class="tbl-col-name" scope="row">
 						<a

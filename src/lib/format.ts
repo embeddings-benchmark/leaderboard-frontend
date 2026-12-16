@@ -1,5 +1,5 @@
 import { PUBLIC_API_URL } from '$env/static/public';
-import type { ModelMeta } from './types';
+import type { Benchmark, ModelMeta } from './types';
 
 /**
  * Insert a space before each new capitalized word so CamelCase task type
@@ -69,7 +69,7 @@ export function missingModalities(
  */
 export function apiUrl(path: string | null | undefined): string | undefined {
 	if (!path) return undefined;
-	if (/^https?:\/\//i.test(path)) return path;
+	if (/^(https?:\/\/|data:)/i.test(path)) return path;
 	const base = PUBLIC_API_URL?.trim().replace(/\/$/, '') ?? '';
 	if (!base) return path; // offline build — return as-is, will 404 but harmlessly
 	return `${base}${path.startsWith('/') ? path : '/' + path}`;
@@ -120,33 +120,19 @@ function slugSegment(segment: string): string {
 	return s || encodeUrlPart(segment);
 }
 
-/**
- * Version tag from a benchmark's exact name — `MTEB(eng, v2)` → `v2`,
- * `ChemTEB(v1.1)` → `v1.1` — shown next to the display name, which several
- * versions share ("English" is both `MTEB(eng, v1)` and `MTEB(eng, v2)`).
- * `null` when the name has no version or the display name already carries it
- * (`ViDoRe(v3)` → "ViDoRe V3"). A "lite" variant reads `lite v1`.
- */
-export function benchmarkVersion(name: string, displayName = ''): string | null {
-	const inner = /\(([^)]*)\)/.exec(name)?.[1];
-	if (!inner) return null;
-	const version = inner
-		.split(',')
-		.map((p) => p.trim())
-		.find((p) => /^v\d+(\.\d+)*$/i.test(p));
+type BenchmarkTitle = Pick<Benchmark, 'displayName' | 'version'>;
+
+/** Avoid repeating a version already present in the display name. */
+export function benchmarkVersion({ version, displayName }: BenchmarkTitle): string | null {
 	if (!version) return null;
-	const shown = new RegExp(`(^|[^\\w.])${version.replace(/\./g, '\\.')}(?![\\w.])`, 'i');
-	if (shown.test(displayName)) return null;
-	// `JMTEB-lite(v1)` and `MTEB(jpn, v1)` are both "Japanese": keep the
-	// lite marker unless the display name already says it ("African Lite").
-	const lite = /lite/i.test(name) && !/lite/i.test(displayName);
-	return lite ? `lite ${version.toLowerCase()}` : version.toLowerCase();
+	const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	if (new RegExp(`(^|[^\\w.])${escaped}(?![\\w.])`, 'i').test(displayName)) return null;
+	return version;
 }
 
-/** Display name plus version tag: "English v2". Never the exact name. */
-export function benchmarkLabel(name: string, displayName: string): string {
-	const v = benchmarkVersion(name, displayName);
-	return v ? `${displayName} ${v}` : displayName;
+export function benchmarkLabel(b: BenchmarkTitle): string {
+	const v = benchmarkVersion(b);
+	return v ? `${b.displayName} ${v}` : b.displayName;
 }
 
 /**

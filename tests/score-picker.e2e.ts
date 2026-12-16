@@ -134,7 +134,7 @@ test.describe('Score explanation', () => {
 		await expect(dialog).toBeVisible();
 		await expect(dialog).toContainText('Points per task');
 		await dialog.getByRole('radio', { name: 'Elo' }).click();
-		await expect(dialog).toContainText('Missing scores');
+		await expect(dialog).toContainText('A missing result contributes no win, loss or draw');
 		await dialog.getByRole('button', { name: 'Close' }).click();
 		await expect(dialog).toBeHidden();
 		// Explaining another score doesn't change the ranking, nor sort the table.

@@ -175,7 +175,11 @@ const MAEB_AUDIO_ONLY = makeBenchmark({
 const MTEB_CODE = makeBenchmark({ name: 'MTEB(Code, v1)' });
 const MTEB_LAW = makeBenchmark({ name: 'MTEB(Law, v1)' });
 const MTEB_MEDICAL = makeBenchmark({ name: 'MTEB(Medical, v1)' });
-const CHEM_TEB = makeBenchmark({ name: 'ChemTEB' });
+const CHEM_TEB = makeBenchmark({
+	name: 'ChemTEB',
+	version: 'v1',
+	icon: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22/%3E%3C/svg%3E'
+});
 const COREB = makeBenchmark({ name: 'CoREB(v1)' });
 
 const MTEB_EUROPE = makeBenchmark({ name: 'MTEB(Europe, v1)' });
@@ -291,12 +295,18 @@ const VISUAL_BENCH_FIELDS = {
 const VISUAL_BENCH_V1 = makeBenchmark({
 	...VISUAL_BENCH_FIELDS,
 	name: 'VisualBench(v1)',
+	version: 'v1',
 	newVersion: ['VisualBench(v2)']
 });
-const VISUAL_BENCH_V2 = makeBenchmark({ ...VISUAL_BENCH_FIELDS, name: 'VisualBench(v2)' });
+const VISUAL_BENCH_V2 = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualBench(v2)',
+	version: 'v2'
+});
 const VISUAL_SOLO = makeBenchmark({
 	...VISUAL_BENCH_FIELDS,
 	name: 'VisualSolo(v1)',
+	version: 'v1',
 	displayName: 'VisualSolo'
 });
 // Oldest first; each links to the next.
@@ -316,6 +326,7 @@ const VISUAL_MANY = VISUAL_MANY_VERSIONS.map((v, i) =>
 	makeBenchmark({
 		...VISUAL_BENCH_FIELDS,
 		name: `VisualMany(${v})`,
+		version: v,
 		displayName: 'VisualMany',
 		newVersion:
 			i + 1 < VISUAL_MANY_VERSIONS.length ? [`VisualMany(${VISUAL_MANY_VERSIONS[i + 1]})`] : null

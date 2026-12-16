@@ -28,10 +28,18 @@
 	import CiteBlock from '$lib/components/CiteBlock.svelte';
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
+	import BenchmarkIcon from '$lib/components/BenchmarkIcon.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
 	import History from 'lucide-svelte/icons/history';
 	import { foldVersions } from '$lib/versions';
-	import { experimentLabel, apiUrl, isIconUrl, slug, sortModalities } from '$lib/format';
+	import {
+		benchmarkVersion,
+		experimentLabel,
+		apiUrl,
+		isIconUrl,
+		slug,
+		sortModalities
+	} from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
 	import { primaryMetricLabel } from '$lib/ranking';
@@ -63,6 +71,7 @@
 	// Version switcher + older-version notice. `versions` is newest first and
 	// empty for a benchmark with a single version.
 	let versions = $derived(data.versions);
+	let tag = $derived(benchmark && versions.length <= 1 ? benchmarkVersion(benchmark) : null);
 	let latestVersion = $derived(versions[0]);
 	let currentVersion = $derived(versions.find((v) => v.name === benchmarkName));
 	let onOlderVersion = $derived(!!latestVersion && latestVersion.name !== benchmarkName);
@@ -423,7 +432,12 @@
 				<div class="hero-left">
 					<!-- One line: name, version switcher, exact id and Cite. -->
 					<div class="title-row">
-						<h1>{benchmark.displayName}</h1>
+						<h1>
+							<BenchmarkIcon icon={benchmark.icon} size={30} />
+							<span
+								>{benchmark.displayName}{#if tag}<span class="bench-version">{tag}</span>{/if}</span
+							>
+						</h1>
 						{#if versions.length > 1}
 							<nav class="versions" aria-label="Versions of {benchmark.displayName}">
 								{#each shownVersions as v (v.name)}
@@ -648,6 +662,9 @@
 		margin-bottom: 8px;
 	}
 	.hero-left h1 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		font-size: 26px;
 		font-weight: 700;
 		letter-spacing: -0.01em;

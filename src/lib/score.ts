@@ -94,9 +94,8 @@ export function rankValueOf(row: SummaryRow, key: ScoreKey): number | null {
 
 /**
  * The row's displayed score for `key`, or `null` when it has none. Partially
- * evaluated models get no score, as the means already do (the API leaves them
- * `null`): a missing task counts as a loss, so their BT / Borda would sit far
- * below fully evaluated peers for lack of results rather than quality. BT
+ * evaluated models get no score. Elo compares only shared tasks, so a
+ * partial rating could reflect an unusually easy subset. BT
  * checks the whole benchmark (it's fitted on every task), Borda the visible
  * tasks. `unscoredLast` ranks them after every scored model.
  */
@@ -203,8 +202,7 @@ export function rankRanges<R extends SummaryRow>(rows: readonly R[], key: ScoreK
 /**
  * `rows` (ranked) with the rows that have no displayed score for `key` moved
  * below every scored row: partial evaluations first, in their incoming
- * order (by raw value: a lower bound on where they'd land), then rows with no
- * value at all.
+ * order by raw value, then rows with no value at all.
  * Ranks are renumbered in that order; ties keep sharing a rank.
  */
 export function unscoredLast<R extends SummaryRow>(rows: readonly R[], key: ScoreKey): R[] {

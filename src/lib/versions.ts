@@ -3,7 +3,6 @@
 // families (`MTEB(Multilingual, v1)` … `v2.2`), each ordered newest first.
 // The catalog shows one card per family (its latest version), and every
 // version's page carries a switcher across the family.
-import { benchmarkVersion } from './format';
 import type { Benchmark } from './types';
 
 export interface BenchmarkVersion {
@@ -16,16 +15,15 @@ export interface BenchmarkVersion {
 /** Every member's name → its family, newest first. Families of one are left out. */
 export type VersionIndex = Record<string, BenchmarkVersion[]>;
 
-type VersionInfo = Pick<Benchmark, 'name' | 'displayName' | 'newVersion'>;
+type VersionInfo = Pick<Benchmark, 'name' | 'displayName' | 'version' | 'newVersion'>;
 
-function versionParts(name: string): number[] | null {
-	const v = benchmarkVersion(name);
+function versionParts(v: Benchmark['version']): number[] | null {
 	const m = v && /v(\d+(?:\.\d+)*)$/.exec(v);
 	return m ? m[1].split('.').map(Number) : null;
 }
 
 // Higher version first; a name without a version sorts after those with one.
-function compareVersionsDesc(a: string, b: string): number {
+function compareVersionsDesc(a: Benchmark['version'], b: Benchmark['version']): number {
 	const pa = versionParts(a);
 	const pb = versionParts(b);
 	if (!pa || !pb) return Number(!pa) - Number(!pb);
@@ -80,7 +78,7 @@ export function versionIndex(benches: readonly VersionInfo[]): VersionIndex {
 		const ordered = [...members].sort(
 			(a, b) =>
 				hopsOf(a.name, new Set()) - hopsOf(b.name, new Set()) ||
-				compareVersionsDesc(a.name, b.name) ||
+				compareVersionsDesc(a.version, b.version) ||
 				a.name.localeCompare(b.name)
 		);
 		const familyName = ordered[0].displayName;
@@ -88,7 +86,7 @@ export function versionIndex(benches: readonly VersionInfo[]): VersionIndex {
 			name: b.name,
 			// `BRIGHT` has no version: its own name when that differs from the
 			// family's ("BRIGHT (long)"), else "original".
-			label: benchmarkVersion(b.name) ?? (b.displayName !== familyName ? b.displayName : 'original')
+			label: b.version ?? (b.displayName !== familyName ? b.displayName : 'original')
 		}));
 		for (const b of members) index[b.name] = versions;
 	}

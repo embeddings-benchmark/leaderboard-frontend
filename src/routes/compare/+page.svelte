@@ -357,7 +357,7 @@
 				return {
 					key: name,
 					label: b?.displayName ?? name,
-					tag: b ? benchmarkVersion(b.name, b.displayName) : null,
+					tag: b ? benchmarkVersion(b) : null,
 					sub: b ? `${b.tasks.length} ${b.tasks.length === 1 ? 'task' : 'tasks'}` : undefined,
 					href: resolve('/benchmark/[name]', { name: slug(name) }),
 					loading: !cells && !isFailed(name),
@@ -463,7 +463,7 @@
 	);
 	let heldOutLabel = $derived.by(() => {
 		const b = benchIndex.get(heldOutShown);
-		return b ? benchmarkLabel(b.name, b.displayName) : heldOutShown;
+		return b ? benchmarkLabel(b) : heldOutShown;
 	});
 	let heldOut = $derived.by(() => {
 		const s = summaryOf(heldOutShown);
@@ -842,8 +842,8 @@
 							onclick={() => toggleBenchmark(b.name)}
 						>
 							<span class="picker-name"
-								>{b.displayName}{#if benchmarkVersion(b.name, b.displayName)}<span
-										class="bench-version">{benchmarkVersion(b.name, b.displayName)}</span
+								>{b.displayName}{#if benchmarkVersion(b)}<span class="bench-version"
+										>{benchmarkVersion(b)}</span
 									>{/if}</span
 							>
 							<span class="picker-score">{b.tasks.length} tasks</span>
@@ -1055,7 +1055,7 @@
 									onchange={(e) => (heldOutName = e.currentTarget.value)}
 								>
 									{#each heldOutOptions as b (b.name)}
-										<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+										<option value={b.name}>{benchmarkLabel(b)}</option>
 									{/each}
 								</select>
 							</label>
@@ -1109,7 +1109,7 @@
 							<span class="sr-only">Benchmark for languages</span>
 							<select class="score-picker" bind:value={focus}>
 								{#each focusOptions as b (b.name)}
-									<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+									<option value={b.name}>{benchmarkLabel(b)}</option>
 								{/each}
 							</select>
 						</label>
@@ -1154,7 +1154,7 @@
 								<span class="sr-only">Benchmark for task types</span>
 								<select class="score-picker" bind:value={typesName}>
 									{#each typesOptions as b (b.name)}
-										<option value={b.name}>{benchmarkLabel(b.name, b.displayName)}</option>
+										<option value={b.name}>{benchmarkLabel(b)}</option>
 									{/each}
 								</select>
 							</label>

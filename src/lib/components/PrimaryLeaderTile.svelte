@@ -14,7 +14,7 @@
 		leaders: LeadersResult | undefined;
 	}
 	let { tintKey, label, benchmark, leaders }: Props = $props();
-	let version = $derived(benchmarkVersion(benchmark.name, benchmark.displayName));
+	let version = $derived(benchmarkVersion(benchmark));
 	let leadersErrored = $derived(leaders !== undefined && 'error' in leaders);
 	let leadersData = $derived<BenchmarkLeaders | undefined>(
 		leaders !== undefined && !('error' in leaders) ? leaders : undefined

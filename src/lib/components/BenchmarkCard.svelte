@@ -3,6 +3,7 @@
 	import type { Benchmark } from '$lib/types';
 	import { benchmarkVersion, fmtCompact, slug, sortModalities } from '$lib/format';
 	import { foldVersions, type BenchmarkVersion } from '$lib/versions';
+	import BenchmarkIcon from './BenchmarkIcon.svelte';
 	import MarkdownText from './MarkdownText.svelte';
 	import ModalityIcon from './ModalityIcon.svelte';
 
@@ -15,7 +16,7 @@
 	}
 	let { b, versions = [] }: Props = $props();
 	let hasVersions = $derived(versions.length > 1);
-	let version = $derived(hasVersions ? null : benchmarkVersion(b.name, b.displayName));
+	let version = $derived(hasVersions ? null : benchmarkVersion(b));
 	// Long lists fold to the newest few behind a "+N more" toggle.
 	let expanded = $state(false);
 	let folded = $derived(foldVersions(versions));
@@ -32,6 +33,7 @@
      opens the latest version while the version links sit above it. -->
 <article class="card card-link card-link-vis accent-rail" data-modality={accentModality}>
 	<div class="card-head">
+		<BenchmarkIcon icon={b.icon} lazy />
 		<div class="card-titles">
 			<a
 				class="title card-title card-main"

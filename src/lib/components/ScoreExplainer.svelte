@@ -99,11 +99,10 @@
 						rating.
 					</p>
 					<p>
-						<strong>Close to Elo.</strong> Both count the same per-task wins. When every model has a score
-						on every task, Elo's fit depends only on each model's total wins, which is exactly its Borda
-						count, so the two rank models in the same order. They differ only at the edges: Borda follows
-						the filters and leaves out partly evaluated models, while Elo is fitted on the whole benchmark
-						and adds a scale (points apart → how often one wins) and a 95% confidence interval.
+						<strong>Comparison with Elo.</strong> When every model has a score on every task, both methods
+						rank models in the same order. With incomplete results, Elo compares only models that both
+						ran the task. Borda gives a scored model a point against each missing result. Borda also follows
+						the active filters, while Elo uses the whole benchmark.
 					</p>
 					<ol>
 						<li>

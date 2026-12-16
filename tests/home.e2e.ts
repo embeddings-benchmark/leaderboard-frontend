@@ -49,3 +49,20 @@ test('home page features MTEB(Multilingual, v2.2)', async ({ page }) => {
 		timeout: 10_000
 	});
 });
+
+test('benchmark cards use the catalog icon and version even without a version in the name', async ({
+	page
+}) => {
+	await page.goto('/benchmarks');
+	const card = page.locator('article.card:has(a.card-main[href$="/benchmark/ChemTEB"])');
+	await expect(card.locator('.bench-version')).toHaveText('v1');
+	const icon = card.locator('img.benchmark-icon');
+	await icon.scrollIntoViewIfNeeded();
+	await expect(icon).toBeVisible();
+	await expect(icon).toHaveJSProperty('naturalWidth', 24);
+	await card.locator('a.card-main').click();
+	const headingIcon = page.locator('h1 img.benchmark-icon');
+	await expect(headingIcon).toBeVisible();
+	await expect(headingIcon).toHaveJSProperty('naturalWidth', 24);
+	await expect(page.locator('h1 .bench-version')).toHaveText('v1');
+});

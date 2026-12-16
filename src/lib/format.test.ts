@@ -473,21 +473,14 @@ describe('dedupeRows', () => {
 
 describe('benchmarkVersion', () => {
 	it.each([
-		['MTEB(eng, v2)', 'English', 'v2'],
-		['MTEB(rus, v1.1)', 'Russian', 'v1.1'],
-		['ChemTEB(v1.1)', 'Chemical', 'v1.1'],
-		['MTEB(Africa, v1, lite)', 'African Lite', 'v1'],
-		['VN-MTEB (vie, v1)', 'Vietnamese', 'v1'],
-		['JMTEB-lite(v1)', 'Japanese', 'lite v1'],
-		['ChemTEB', 'Chemical', null],
-		['RTEB(deu, beta)', 'RTEB German', null],
-		['ViDoRe(v1&v2)', 'ViDoRe (V1&V2)', null],
-		// Already in the display name.
-		['ViDoRe(v3)', 'ViDoRe V3', null],
-		['ViDoRe(v3.1, reranking)', 'ViDoRe v3.1 Reranking', null],
-		['KoViDoRe(v2)', 'KoViDoRe v2', null],
-		['ViDoRe(v1)', 'ViDoRe(v1)', null]
-	])('%s (%s) → %s', (name, display, want) => {
-		expect(benchmarkVersion(name, display)).toBe(want);
+		['Chemical', 'v1', 'v1'],
+		['ViDoRe', 'v1&v2', 'v1&v2'],
+		['English', null, null],
+		['ViDoRe V3', 'v3', null],
+		['ViDoRe v3.1', 'v3', 'v3'],
+		['Japanese Lite', 'v1', 'v1'],
+		['ViDoRe', 'v3 Image+Text', 'v3 Image+Text']
+	])('%s (%s) → %s', (displayName, version, want) => {
+		expect(benchmarkVersion({ displayName, version })).toBe(want);
 	});
 });
