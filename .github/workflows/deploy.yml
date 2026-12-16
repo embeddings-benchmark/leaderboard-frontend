@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Allow time for the backend's daily 08:00 UTC rebuild.
+    - cron: '0 9 * * *'
 
 permissions:
   contents: read

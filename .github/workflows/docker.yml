@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Allow time for the backend's daily 08:00 UTC rebuild.
+    - cron: '0 9 * * *'
 
 concurrency:
   group: docker-${{ github.ref }}
@@ -62,5 +65,20 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             PUBLIC_API_URL=${{ vars.PUBLIC_API_URL || 'https://mteb-leaderboard-backend.hf.space' }}
-            PUBLIC_SITE_URL=${{ vars.HF_SITE_URL || 'https://mteb-leaderboardv3.hf.space' }}
+            PUBLIC_SITE_URL=${{ vars.HF_SITE_URL || 'https://mteb-leaderboard.hf.space' }}
+            DATA_REFRESH=${{ github.run_id }}-${{ github.run_attempt }}
             BASE_PATH=
+
+      - name: Trigger Hugging Face Space factory rebuild
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Set the HF_TOKEN Actions secret to rebuild mteb/leaderboard."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            --request POST \
+            --header "Authorization: Bearer $HF_TOKEN" \
+            "https://huggingface.co/api/spaces/mteb/leaderboard/restart?factory=true"

@@ -81,7 +81,7 @@ const config = {
 			// Override per build with `PUBLIC_SITE_URL=…` (e.g. for staging
 			// or a fork). Without this, SvelteKit substitutes its placeholder
 			// `http://sveltekit-prerender`, which 404s in every crawler.
-			origin: process.env.PUBLIC_SITE_URL || 'https://mteb-leaderboardv3.hf.space'
+			origin: process.env.PUBLIC_SITE_URL || 'https://mteb-leaderboard.hf.space'
 		},
 		version: {
 			// Embedded in the build. SvelteKit checks `_app/version.json` at the

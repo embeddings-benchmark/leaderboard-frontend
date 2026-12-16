@@ -15,7 +15,7 @@
 FROM node:24-alpine AS build
 
 ARG PUBLIC_API_URL=https://mteb-leaderboard-backend.hf.space
-ARG PUBLIC_SITE_URL=https://mteb-leaderboardv3.hf.space
+ARG PUBLIC_SITE_URL=https://mteb-leaderboard.hf.space
 ARG BASE_PATH=
 ENV PUBLIC_API_URL=${PUBLIC_API_URL} \
     PUBLIC_SITE_URL=${PUBLIC_SITE_URL} \
@@ -30,6 +30,8 @@ RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
 COPY . .
 
+# Invalidate prerendering when the API changes without a source change.
+ARG DATA_REFRESH
 RUN npm run build
 
 # ---------- Stage 2: serve the prerendered output on :7860 ----------
