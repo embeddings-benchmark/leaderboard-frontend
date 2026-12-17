@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { loadModelScores, loadTasks } from '$lib/data/service';
+	import { loadBenchmarks, loadModelScores, loadTasks } from '$lib/data/service';
 	import type { ModelMeta, ModelScores } from '$lib/types';
 	import BenchScoreTable, { type BenchScore } from '$lib/components/BenchScoreTable.svelte';
 	import CiteBlock from '$lib/components/CiteBlock.svelte';
@@ -9,7 +9,7 @@
 	import OpennessMeter from '$lib/components/OpennessMeter.svelte';
 	import { opennessScore } from '$lib/openness';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
-	import { experimentLabel, rowId, sortModalities } from '$lib/format';
+	import { benchmarkVersion, experimentLabel, rowId, sortModalities } from '$lib/format';
 	import ScrollToTopButton from '$lib/components/ScrollToTopButton.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import SkeletonTable from '$lib/components/SkeletonTable.svelte';
@@ -51,6 +51,18 @@
 	// is always non-null.
 	let model = $derived<ModelMeta>(payload?.model ?? data.model);
 
+	// Model score rows carry the display name, but only the catalog has versions.
+	let versions = $state.raw(new Map<string, string | null>());
+	$effect(() => {
+		loadBenchmarks()
+			.then((catalog) => {
+				versions = new Map(catalog.map((b) => [b.name, benchmarkVersion(b)]));
+			})
+			.catch(() => {
+				/* Scores remain usable without version labels. */
+			});
+	});
+
 	let rawRows = $derived.by<BenchScore[]>(() => {
 		if (!payload) return [];
 		return payload.rows.map((r) => ({
@@ -58,6 +70,7 @@
 			runId: rowId({ model, experiments: r.experiments }),
 			experiments: r.experiments,
 			benchmarkDisplay: r.benchmarkDisplayName,
+			version: versions.get(r.benchmarkName) ?? null,
 			rank: r.rank,
 			meanTask: r.meanTask,
 			meanTaskType: r.meanTaskType,

@@ -48,7 +48,8 @@ export function applyParamUpdates(
 let _url: URL | null = null;
 let _lastPath = '';
 export function updateUrl(
-	updates: Record<string, string | readonly string[] | null | undefined>
+	updates: Record<string, string | readonly string[] | null | undefined>,
+	attempt = 0
 ): void {
 	if (typeof window === 'undefined') return;
 	const path = window.location.pathname + window.location.search + window.location.hash;
@@ -58,9 +59,18 @@ export function updateUrl(
 	}
 	const url = _url;
 	if (applyParamUpdates(url, updates)) {
-		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		replaceState(url, {});
-		_lastPath = url.pathname + url.search + url.hash;
+		try {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
+			replaceState(url, {});
+			_lastPath = url.pathname + url.search + url.hash;
+		} catch (e) {
+			// A write during hydration (e.g. dropping an unknown `?tab=`) can run
+			// before SvelteKit's router is ready, and the throw used to leave the
+			// page stuck on its skeleton. Retry on the next tick instead.
+			_url = null;
+			if (attempt >= 50) throw e;
+			setTimeout(() => updateUrl(updates, attempt + 1), 20);
+		}
 	}
 }
 

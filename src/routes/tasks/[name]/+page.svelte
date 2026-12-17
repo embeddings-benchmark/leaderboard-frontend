@@ -12,13 +12,16 @@
 	import ModalityIcon from '$lib/components/ModalityIcon.svelte';
 	import Segmented from '$lib/components/Segmented.svelte';
 	import ShareMeta from '$lib/components/ShareMeta.svelte';
-	import { experimentLabel, slug, sortModalities } from '$lib/format';
+	import { benchmarkVersion, experimentLabel, slug, sortModalities } from '$lib/format';
+	import { fmtMetric } from '$lib/metric';
 	import { clampTooltipX } from '$lib/cell-hover';
 	import ScrollToTopButton from '$lib/components/ScrollToTopButton.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
 	import SkeletonTable from '$lib/components/SkeletonTable.svelte';
 	import type { TaskDescriptiveStats, TaskMeta, TaskScores } from '$lib/types';
 	import type { PageData } from './$types';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { foldVersions, versionIndex, type BenchmarkVersion } from '$lib/versions';
 
 	let { data }: { data: PageData } = $props();
 
@@ -83,24 +86,52 @@
 
 	// Pre-index task membership for the "In benchmarks: …" strip.
 	let benchTasksSets = $derived(allBenchmarks.map((b) => new Set(b.tasks)));
+	// One entry per benchmark family (`$lib/versions`): its versions that
+	// include this task, newest first. The name links the newest of them.
+	type BenchGroup = {
+		key: string;
+		display: string;
+		/** A lone benchmark's version tag; null for a family or no version. */
+		version: string | null;
+		versions: BenchmarkVersion[];
+	};
+	let familyIndex = $derived(versionIndex(allBenchmarks));
 	let benchmarks = $derived.by(() => {
 		if (!taskName || allBenchmarks.length === 0) return [];
-		const out: { name: string; display: string }[] = [];
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const inTask = new Set<string>();
 		for (let i = 0; i < allBenchmarks.length; i++) {
-			if (benchTasksSets[i].has(taskName)) {
-				const b = allBenchmarks[i];
-				out.push({ name: b.name, display: b.displayName });
-			}
+			if (benchTasksSets[i].has(taskName)) inTask.add(allBenchmarks[i].name);
+		}
+		const byName = new Map(allBenchmarks.map((b) => [b.name, b]));
+		const out: BenchGroup[] = [];
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity
+		const seen = new Set<string>();
+		for (const b of allBenchmarks) {
+			if (!inTask.has(b.name)) continue;
+			const family = (familyIndex[b.name] ?? []).filter((v) => inTask.has(v.name));
+			const key = family.length > 1 ? family[0].name : b.name;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			const head = byName.get(key) ?? b;
+			out.push({
+				key,
+				display: head.displayName,
+				version: family.length > 1 ? null : benchmarkVersion(b),
+				versions: family.length > 1 ? family : []
+			});
 		}
 		return out;
 	});
+	// Families whose folded version list is open.
+	const expandedFamilies = new SvelteSet<string>();
 
 	// Loader guarantees `taskMeta` (a miss throws error(404)).
 	let task = $derived.by<TaskWithBenchmark>(() => {
 		const first = benchmarks[0];
 		return {
 			meta: taskMeta,
-			benchmarkName: first?.name ?? '',
+			benchmarkName: first?.key ?? '',
 			benchmarkDisplay: first?.display ?? ''
 		};
 	});
@@ -351,10 +382,37 @@
 			{/if}
 			<div class="bench-links">
 				<span class="eyebrow dim">In benchmark{multipleBenchmarks ? 's' : ''}:</span>
-				{#each benchmarks as b (b.name)}
-					<a class="bench-chip" href={resolve('/benchmark/[name]', { name: slug(b.name) })}
-						>{b.display}</a
-					>
+				{#each benchmarks as b (b.key)}
+					{#if b.versions.length > 1}
+						{@const folded = foldVersions(b.versions)}
+						{@const open = expandedFamilies.has(b.key)}
+						<span class="bench-chip bench-family" role="group" aria-label="{b.display} versions">
+							<a class="family-name" href={resolve('/benchmark/[name]', { name: slug(b.key) })}
+								>{b.display}</a
+							>
+							{#each open ? b.versions : folded.shown as v (v.name)}
+								<a
+									class="family-version"
+									href={resolve('/benchmark/[name]', { name: slug(v.name) })}
+									aria-label="{b.display} {v.label}">{v.label}</a
+								>
+							{/each}
+							{#if folded.hidden > 0}
+								<button
+									type="button"
+									class="family-toggle"
+									aria-expanded={open}
+									onclick={() =>
+										open ? expandedFamilies.delete(b.key) : expandedFamilies.add(b.key)}
+									>{open ? 'fewer' : `+${folded.hidden}`}</button
+								>
+							{/if}
+						</span>
+					{:else}
+						<a class="bench-chip" href={resolve('/benchmark/[name]', { name: slug(b.key) })}
+							>{b.display}{#if b.version}<span class="bench-version">{b.version}</span>{/if}</a
+						>
+					{/if}
 				{/each}
 			</div>
 			<dl class="spec-list">
@@ -367,7 +425,7 @@
 				{#if task.meta.mainScore}
 					<div class="row">
 						<dt>Main metric</dt>
-						<dd><code>{task.meta.mainScore}</code></dd>
+						<dd title={task.meta.mainScore}>{fmtMetric(task.meta.mainScore)}</dd>
 					</div>
 				{/if}
 				<div class="row">
@@ -630,6 +688,37 @@
 	}
 	.bench-chip:hover {
 		border-color: var(--category-tint-fg, var(--primary));
+	}
+	/* A family: the name, then each version as its own small link. */
+	.bench-family {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 8px;
+	}
+	.bench-family .family-name {
+		color: inherit;
+		text-decoration: none;
+	}
+	.bench-family .family-version,
+	.bench-family .family-toggle {
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+	.bench-family .family-toggle {
+		padding: 0;
+		border: none;
+		background: none;
+		font-family: inherit;
+		cursor: pointer;
+	}
+	.bench-family .family-name:hover,
+	.bench-family .family-version:hover,
+	.bench-family .family-toggle:hover {
+		color: var(--category-tint-fg, var(--primary-strong));
+		text-decoration: underline;
 	}
 
 	/* `<dt>` wraps a label + inline (?) info-dot, so align them on a

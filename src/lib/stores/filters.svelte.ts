@@ -2,17 +2,20 @@ import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 
 import type { BenchmarkSummary, CustomGrouping, ModelType, SummaryRow, TaskMeta } from '$lib/types';
-import { modelSearchKey } from '$lib/format';
+import { modelSearchKey, rowId } from '$lib/format';
 import { opennessMeets, OPENNESS_FILTERABLE } from '$lib/openness';
 import { paretoFrontier, paretoRanges } from '$lib/pareto';
 import {
+	bordaCount,
 	lenientMean,
 	rankedTasks,
 	rankRows,
 	renumber,
 	strictMean,
+	taskTypesFor,
 	zeroShotPct
 } from '$lib/ranking';
+import { rankByScore, rankRanges, scoreFn, unscoredLast, type ScoreKey } from '$lib/score';
 import { readParams, updateUrl } from '$lib/url-state';
 import { createFacetFilter, type FacetFilter } from '$lib/stores/facet-filter.svelte';
 
@@ -47,6 +50,10 @@ interface FiltersState {
 	maxModelSizeM: number;
 	// Inactive until the user moves the slider; once on, also drops unsized models.
 	sizeActive: boolean;
+	// Same, over active parameters (excludes embedding / inactive expert weights).
+	minActiveM: number;
+	maxActiveM: number;
+	activeSizeActive: boolean;
 	zeroShot: ZeroShotMode;
 	instructions: InstructionMode;
 	sentenceTransformersOnly: boolean;
@@ -56,6 +63,29 @@ interface FiltersState {
 	// Slider bounds; fall back to global defaults when no benchmark is loaded.
 	availableMinModelSizeM: number;
 	availableMaxModelSizeM: number;
+	availableMinActiveM: number;
+	availableMaxActiveM: number;
+}
+
+/** Whether a parameter count (billions) falls in [minM, maxM] millions; unsized never does. */
+export function inParamRange(paramsB: number | null | undefined, minM: number, maxM: number) {
+	if (paramsB == null || paramsB <= 0) return false;
+	const m = paramsB * 1000;
+	return m >= minM && m <= maxM;
+}
+
+/** Slider bounds: the observed min/max (millions) of a parameter count, or the global window. */
+function paramBounds(values: (number | null | undefined)[]): [number, number] {
+	let lowM = Number.POSITIVE_INFINITY;
+	let highM = 0;
+	for (const b of values) {
+		if (!b) continue;
+		const m = b * 1000;
+		if (m < lowM) lowM = m;
+		if (m > highM) highM = m;
+	}
+	if (highM <= 0) return [SIZE_MIN_M, SIZE_MAX_M];
+	return [Math.max(SIZE_MIN_M, lowM), Math.min(SIZE_MAX_M, highM)];
 }
 
 function defaultState(): FiltersState {
@@ -64,12 +94,17 @@ function defaultState(): FiltersState {
 		minModelSizeM: SIZE_MIN_M,
 		maxModelSizeM: SIZE_MAX_M,
 		sizeActive: false,
+		minActiveM: SIZE_MIN_M,
+		maxActiveM: SIZE_MAX_M,
+		activeSizeActive: false,
 		zeroShot: 'allow_all',
 		instructions: 'both',
 		sentenceTransformersOnly: false,
 		excludeExperiments: false,
 		availableMinModelSizeM: SIZE_MIN_M,
-		availableMaxModelSizeM: SIZE_MAX_M
+		availableMaxModelSizeM: SIZE_MAX_M,
+		availableMinActiveM: SIZE_MIN_M,
+		availableMaxActiveM: SIZE_MAX_M
 	};
 }
 
@@ -197,20 +232,10 @@ function createFilters() {
 			// Bracket slider bounds to the actual observed min/max — no "nice" rounding
 			// outwards, otherwise a benchmark whose largest model is 7B shows a slider
 			// edge at 10B and users think there are unloaded rows past the visible top.
-			let lowM = Number.POSITIVE_INFINITY;
-			let highM = 0;
-			for (const row of summary.rows) {
-				const b = row.model.totalParamsB;
-				if (!b) continue;
-				const m = b * 1000;
-				if (m < lowM) lowM = m;
-				if (m > highM) highM = m;
-			}
-			const hasSizes = highM > 0 && lowM !== Number.POSITIVE_INFINITY;
-			const boundLow = hasSizes ? Math.max(SIZE_MIN_M, lowM) : SIZE_MIN_M;
-			const boundHigh = hasSizes ? Math.min(SIZE_MAX_M, highM) : SIZE_MAX_M;
+			const [boundLow, boundHigh] = paramBounds(summary.rows.map((r) => r.model.totalParamsB));
+			const [activeLow, activeHigh] = paramBounds(summary.rows.map((r) => r.model.activeParamsB));
 
-			availableTaskTypes = summary.taskTypes;
+			availableTaskTypes = [...taskTypesFor(summary.tasksMeta)].sort();
 			availableTasks = summary.tasksMeta;
 			availableDomains = sortedDomains;
 			availableModalities = sortedModalities;
@@ -221,6 +246,8 @@ function createFilters() {
 			}
 			state.availableMinModelSizeM = boundLow;
 			state.availableMaxModelSizeM = boundHigh;
+			state.availableMinActiveM = activeLow;
+			state.availableMaxActiveM = activeHigh;
 			// Same-benchmark refetch: keep picks, just trim ones no longer in the
 			// shrunk universe (otherwise sidebar shows e.g. "9/8").
 			if (!isNewBenchmark) {
@@ -233,6 +260,9 @@ function createFilters() {
 			state.minModelSizeM = boundLow;
 			state.maxModelSizeM = boundHigh;
 			state.sizeActive = false;
+			state.minActiveM = activeLow;
+			state.maxActiveM = activeHigh;
+			state.activeSizeActive = false;
 
 			// Layer URL params on top so deep links restore the exact view.
 			hydrateFromUrl();
@@ -244,15 +274,24 @@ function createFilters() {
 		const p = readParams();
 		const q = p.get('q');
 		if (q !== null) state.nameQuery = q;
-		const min = p.get('minSize');
-		const max = p.get('maxSize');
-		if (min !== null || max !== null) {
-			const minN = Number(min);
-			const maxN = Number(max);
-			if (Number.isFinite(minN)) state.minModelSizeM = minN;
-			if (Number.isFinite(maxN)) state.maxModelSizeM = maxN;
-			state.sizeActive = true;
-		}
+		// A bound counts only when it parses as a number; an empty or garbled
+		// one (`?maxActive=`, `?minActive=abc`) is ignored, and the filter
+		// turns on only if at least one bound parsed.
+		const bound = (raw: string | null): number | null => {
+			if (raw === null || raw.trim() === '') return null;
+			const n = Number(raw);
+			return Number.isFinite(n) ? n : null;
+		};
+		const min = bound(p.get('minSize'));
+		const max = bound(p.get('maxSize'));
+		if (min !== null) state.minModelSizeM = min;
+		if (max !== null) state.maxModelSizeM = max;
+		if (min !== null || max !== null) state.sizeActive = true;
+		const minA = bound(p.get('minActive'));
+		const maxA = bound(p.get('maxActive'));
+		if (minA !== null) state.minActiveM = minA;
+		if (maxA !== null) state.maxActiveM = maxA;
+		if (minA !== null || maxA !== null) state.activeSizeActive = true;
 		const inst = p.get('inst');
 		if (inst === 'only_instruction' || inst === 'only_non_instruction' || inst === 'both') {
 			state.instructions = inst;
@@ -290,6 +329,8 @@ function createFilters() {
 				q: state.nameQuery || null,
 				minSize: state.sizeActive ? String(state.minModelSizeM) : null,
 				maxSize: state.sizeActive ? String(state.maxModelSizeM) : null,
+				minActive: state.activeSizeActive ? String(state.minActiveM) : null,
+				maxActive: state.activeSizeActive ? String(state.maxActiveM) : null,
 				inst: state.instructions !== 'both' ? state.instructions : null,
 				zs: state.zeroShot !== 'allow_all' ? state.zeroShot : null,
 				st: state.sentenceTransformersOnly ? '1' : null,
@@ -312,6 +353,9 @@ function createFilters() {
 		state.minModelSizeM = state.availableMinModelSizeM;
 		state.maxModelSizeM = state.availableMaxModelSizeM;
 		state.sizeActive = false;
+		state.minActiveM = state.availableMinActiveM;
+		state.maxActiveM = state.availableMaxActiveM;
+		state.activeSizeActive = false;
 		state.zeroShot = 'allow_all';
 		state.instructions = 'both';
 		state.sentenceTransformersOnly = false;
@@ -333,8 +377,7 @@ function createFilters() {
 
 	function setAll(key: SetKey, values: readonly string[], checked: boolean) {
 		const f = facetByKey[key];
-		f.picked.clear();
-		if (checked) for (const v of values) f.picked.add(v);
+		f.replace(checked ? values : []);
 		sync();
 	}
 
@@ -364,6 +407,38 @@ function createFilters() {
 		},
 		get sizeActive() {
 			return state.sizeActive;
+		},
+		get minActiveM() {
+			return state.minActiveM;
+		},
+		set minActiveM(v: number) {
+			state.minActiveM = v;
+			state.activeSizeActive = true;
+			sync();
+		},
+		get maxActiveM() {
+			return state.maxActiveM;
+		},
+		set maxActiveM(v: number) {
+			state.maxActiveM = v;
+			state.activeSizeActive = true;
+			sync();
+		},
+		get activeSizeActive() {
+			return state.activeSizeActive;
+		},
+		/** Turn a size range off (back to the benchmark's bounds), without touching the URL twice. */
+		clearSize(kind: 'total' | 'active') {
+			if (kind === 'total') {
+				state.minModelSizeM = state.availableMinModelSizeM;
+				state.maxModelSizeM = state.availableMaxModelSizeM;
+				state.sizeActive = false;
+			} else {
+				state.minActiveM = state.availableMinActiveM;
+				state.maxActiveM = state.availableMaxActiveM;
+				state.activeSizeActive = false;
+			}
+			sync();
 		},
 		get zeroShot() {
 			return state.zeroShot;
@@ -454,6 +529,12 @@ function createFilters() {
 		get availableMaxModelSizeM() {
 			return state.availableMaxModelSizeM;
 		},
+		get availableMinActiveM() {
+			return state.availableMinActiveM;
+		},
+		get availableMaxActiveM() {
+			return state.availableMaxActiveM;
+		},
 		// Facet instances exposed for chip / count derivations in FilterContent
 		// (read-only — mutations still flow through toggleInSet / setAll so the
 		// URL sync stays automatic).
@@ -527,9 +608,10 @@ interface NarrowingResult {
 	// summary.customGroupings narrowed like taskTypesOut narrows taskTypes —
 	// empty groups/dimensions drop out.
 	customGroupingsOut: CustomGrouping[];
-	// Rows scored and ranked over the visible tasks, before any row filter.
-	// `null` until first needed; unused in fullView.
-	rankedRows: SummaryRow[] | null;
+	// Rows scored and ranked over the visible tasks (the API's in fullView),
+	// with Borda points and coverage, before any row filter. `null` until
+	// first needed.
+	pointedRows: SummaryRow[] | null;
 }
 const _narrowingCache = new WeakMap<BenchmarkSummary, NarrowingResult>();
 
@@ -542,13 +624,17 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		[...filters.domains].sort().join('|'),
 		[...filters.modalities].sort().join('|'),
 		[...filters.tasks].sort().join('|'),
+		filters.availableTaskTypes.length,
 		filters.availableDomains.length,
 		filters.availableModalities.length
 	].join('§');
 	const cached = _narrowingCache.get(summary);
 	if (cached && cached.signature === sig) return cached;
 
-	const fullTypes = isFullSet(filters.taskTypes, summary.taskTypes);
+	// Against the sidebar's own list (the tasks' types), not `summary.taskTypes`:
+	// that one is the API's summary-table aggregation and can differ (empty on
+	// ViDoRe v3).
+	const fullTypes = isFullSet(filters.taskTypes, filters.availableTaskTypes);
 	const fullDomains = isFullSet(filters.domains, filters.availableDomains);
 	const fullModalities = isFullSet(filters.modalities, filters.availableModalities);
 	const fullTasks = isFullSet(filters.tasks, summary.tasks);
@@ -577,7 +663,7 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 			return true;
 		});
 		const visibleTaskNames = new Set(visibleTasks.map((t) => t.name));
-		const visibleTaskTypes = new Set(visibleTasks.map((t) => t.type));
+		const visibleTaskTypes = taskTypesFor(visibleTasks);
 		taskTypesOut = summary.taskTypes.filter((t) => visibleTaskTypes.has(t));
 		taskNamesOut = summary.tasks.filter((t) => visibleTaskNames.has(t));
 		// Bucket once so the per-row aggregate loop is O(rows × visibleTasks).
@@ -627,7 +713,7 @@ function narrowTasks(summary: BenchmarkSummary, lenient: boolean): NarrowingResu
 		tasksByType,
 		customGroupTasksByLabel,
 		customGroupingsOut,
-		rankedRows: null
+		pointedRows: null
 	};
 	_narrowingCache.set(summary, result);
 	return result;
@@ -690,7 +776,29 @@ function scoreAndRank(
 	});
 }
 
-export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
+// Attach Borda points over `tasks` and task coverage to every row.
+function withPoints(
+	summary: BenchmarkSummary,
+	rows: readonly SummaryRow[],
+	tasks: readonly string[]
+): SummaryRow[] {
+	const points = new Map([...bordaCount(summary, tasks)].map(([r, p]) => [rowId(r), p]));
+	const hasAll = (row: SummaryRow, names: readonly string[]) =>
+		names.every((t) => Number.isFinite(row.scoresByTask[t]));
+	return rows.map((row) => ({
+		...row,
+		bordaPoints: points.get(rowId(row)) ?? 0,
+		coverage: { benchmark: hasAll(row, summary.tasks), visible: hasAll(row, tasks) }
+	}));
+}
+
+/**
+ * The summary narrowed by the sidebar filters and name search, with Borda
+ * points on every row. `scoreKey` re-ranks by that score and computes the
+ * Pareto tag over it; omitted, rows keep the Borda order and the tag uses
+ * Mean (Task).
+ */
+export function applyFilters(summary: BenchmarkSummary, scoreKey?: ScoreKey): BenchmarkSummary {
 	// Empty language pick set = "exclude everything"; the backend's `?languages=`
 	// treats it as no filter, so enforce the drop client-side.
 	if (filters.availableLanguages.length > 0 && filters.languages.size === 0) {
@@ -733,6 +841,7 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		filters.modelTypes.size !== MODEL_TYPES.length ||
 		filters.modelModalities.size !== MODEL_MODALITIES.length ||
 		filters.sizeActive ||
+		filters.activeSizeActive ||
 		filters.zeroShot !== 'allow_all';
 	const matchesQuery = (row: SummaryRow): boolean => !q || modelSearchKey(row.model).includes(q);
 	// Every row filter except the name search — see `paretoModels` below.
@@ -762,12 +871,16 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		}
 
 		// Active size filter also drops unsized (proprietary) models.
-		if (filters.sizeActive) {
-			if (m.totalParamsB == null || m.totalParamsB <= 0) return false;
-			const paramsM = m.totalParamsB * 1000;
-			if (paramsM < filters.minModelSizeM) return false;
-			if (paramsM > filters.maxModelSizeM) return false;
-		}
+		if (
+			filters.sizeActive &&
+			!inParamRange(m.totalParamsB, filters.minModelSizeM, filters.maxModelSizeM)
+		)
+			return false;
+		if (
+			filters.activeSizeActive &&
+			!inParamRange(m.activeParamsB, filters.minActiveM, filters.maxActiveM)
+		)
+			return false;
 
 		if (filters.zeroShot === 'only_zero_shot' && row.zeroShotPct !== 100) return false;
 		if (filters.zeroShot === 'remove_unknown' && row.zeroShotPct === -1) return false;
@@ -775,26 +888,39 @@ export function applyFilters(summary: BenchmarkSummary): BenchmarkSummary {
 		return true;
 	};
 
-	// Every row, scored and ranked over the visible tasks.
-	let allRows: SummaryRow[];
-	if (fullView) {
-		allRows = summary.rows;
-	} else {
-		narrow.rankedRows ??= scoreAndRank(summary, narrow, lenient);
-		allRows = narrow.rankedRows;
-	}
+	// Every row, scored and ranked over the visible tasks, with its Borda
+	// points (the Borda Count score) and coverage, which decides whether a
+	// partially evaluated row shows a BT / Borda score (see `scoreOf`).
+	narrow.pointedRows ??= withPoints(
+		summary,
+		fullView ? summary.rows : scoreAndRank(summary, narrow, lenient),
+		rankedTasks(summary, taskNamesOut)
+	);
+	let allRows = narrow.pointedRows;
+	// The picked score re-ranks every model by it. Borda is already ranked by
+	// `scoreAndRank` on a narrowed view; unfiltered rows carry the API's Borda
+	// rank, which (until mteb#5712) also counts partly run tasks, so rank those
+	// by the points shown instead. HUME keeps its order (shown by Mean (Subset)).
+	const rerank = scoreKey && (scoreKey !== 'borda' || (fullView && !summary.subsetsByTask));
+	if (rerank) allRows = rankByScore(allRows, scoreKey);
+	// Models without a score for it (partial evaluations) go below every model
+	// with one, whichever score is picked.
+	if (scoreKey) allRows = unscoredLast(allRows, scoreKey);
 	const candidates = allRows.filter(passesRowFilter);
-
-	// Like rank, the frontier ignores the name search (a find-in-table
-	// gesture): searching "e5" must not mark the best e5 models as Pareto
-	// just because it hid the models that dominate them.
-	const paretoModels = paretoFrontier(candidates);
-	const paretoRangesById = paretoRanges(candidates, paretoModels);
-	const rows = candidates;
 
 	// Ranks compare all models, like the API's. Row filters hide models and
 	// renumber the rest; name search alone keeps the original ranks.
-	const rankedRows = rowFilterActive ? renumber(rows) : rows;
+	const renumbered = rowFilterActive ? renumber(candidates) : candidates;
+	// Elo: the ranks each model's interval allows, among the models in view.
+	const rankedRows = scoreKey ? rankRanges(renumbered, scoreKey) : renumbered;
+
+	// Like rank, the frontier ignores the name search (a find-in-table
+	// gesture): searching "e5" must not mark the best e5 models as Pareto
+	// just because it hid the models that dominate them. It's always over
+	// active parameters; the score is the picked one (Mean (Task) by default).
+	const paretoScore = scoreKey ? scoreFn(scoreKey) : undefined;
+	const paretoModels = paretoFrontier(rankedRows, paretoScore);
+	const paretoRangesById = paretoRanges(rankedRows, paretoModels);
 
 	return {
 		...summary,

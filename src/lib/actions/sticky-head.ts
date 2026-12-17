@@ -20,7 +20,9 @@
  * column widths, horizontal scroll, and sort-indicator state, and forwards
  * clicks on the clone's sort buttons to the real ones by index. The original
  * thead remains in the DOM (for layout + reflow) but visually identical
- * "sticky" feedback comes from the overlay.
+ * "sticky" feedback comes from the overlay. A `<select>` in a header cell
+ * (the Summary table's score picker) is mirrored too: its value is copied onto
+ * the clone, and a change on the clone is replayed on the real one by index.
  *
  * Usage:
  *   <div class="tbl-scroll">
@@ -107,10 +109,20 @@ export const stickyHead: Action<HTMLTableElement> = (table) => {
 
 	let cloneThead = realThead.cloneNode(true) as HTMLTableSectionElement;
 	stripIds(cloneThead);
+	syncSelects(cloneThead);
 	cloneTable.appendChild(cloneThead);
 	inner.appendChild(cloneTable);
 	overlay.appendChild(inner);
 	document.body.appendChild(overlay);
+
+	// `cloneNode` copies attributes, not the live `value` property a framework
+	// sets on a `<select>`, so the clone would show its first option.
+	function syncSelects(clone: HTMLElement) {
+		const real = realThead.querySelectorAll('select');
+		clone.querySelectorAll('select').forEach((sel, i) => {
+			if (real[i]) sel.value = real[i].value;
+		});
+	}
 
 	function stripIds(root: HTMLElement) {
 		root.removeAttribute('id');
@@ -122,6 +134,7 @@ export const stickyHead: Action<HTMLTableElement> = (table) => {
 		// reactive label changes show up on the overlay.
 		const fresh = realThead.cloneNode(true) as HTMLTableSectionElement;
 		stripIds(fresh);
+		syncSelects(fresh);
 		cloneTable.replaceChild(fresh, cloneThead);
 		cloneThead = fresh;
 		syncWidths();
@@ -273,6 +286,16 @@ export const stickyHead: Action<HTMLTableElement> = (table) => {
 		}
 	}
 
+	function onCloneChange(e: Event) {
+		const sel = e.target;
+		if (!(sel instanceof HTMLSelectElement) || !inner.contains(sel)) return;
+		const i = Array.from(inner.querySelectorAll('select')).indexOf(sel);
+		const real = realThead.querySelectorAll('select')[i];
+		if (!real) return;
+		real.value = sel.value;
+		real.dispatchEvent(new Event('change', { bubbles: true }));
+	}
+
 	// rAF-batch every layout-touching path. Scrolling a 9000-px table fires
 	// hundreds of scroll events per second; coalescing to one read+write per
 	// frame keeps the overlay sync from saturating the main thread.
@@ -346,6 +369,7 @@ export const stickyHead: Action<HTMLTableElement> = (table) => {
 	wrapper.addEventListener('scroll', scheduleUpdate, { passive: true, signal });
 	onWindowResize(scheduleResync, signal);
 	inner.addEventListener('click', onCloneClick, { signal });
+	inner.addEventListener('change', onCloneChange, { signal });
 
 	syncWidths();
 	update();

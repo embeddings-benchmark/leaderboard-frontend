@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Benchmark, TaskMeta } from '$lib/types';
 	import TaskCard from './TaskCard.svelte';
+	import { fmtMetric } from '$lib/metric';
 
 	interface Props {
 		benchmark: Benchmark;
@@ -49,7 +50,6 @@
 </script>
 
 <div class="wrap">
-	<p class="muted">{benchmark.tasks.length} tasks in this benchmark.</p>
 	<div class="filter">
 		<input type="search" placeholder="Filter tasks…" bind:value={query} />
 		<span class="count">{filtered.length} / {rows.length}</span>
@@ -69,7 +69,7 @@
 					stats={[
 						{ label: 'Languages', value: row.languages.length },
 						{ label: 'Domains', value: row.domains.length },
-						{ label: 'Main metric', value: row.mainScore || '—', variant: 'metric' }
+						{ label: 'Main metric', value: fmtMetric(row.mainScore) || '—', variant: 'metric' }
 					]}
 				/>
 			{/each}
@@ -80,9 +80,6 @@
 <style>
 	.wrap {
 		padding-top: 8px;
-	}
-	.muted {
-		margin: 0 0 12px;
 	}
 	.filter {
 		display: flex;

@@ -168,7 +168,7 @@
 			{#each sortedRows as s (rowId(s))}
 				<tr>
 					<td class="tbl-num sticky-rank">
-						<span class="rank-pill">#{s.rank}</span>
+						<span class="rank-num">{s.rank}</span>
 					</td>
 					<th scope="row" class="sticky" data-model-type={s.model.modelType}>
 						<ModelCellName model={s.model} experiments={s.experiments} />
@@ -287,7 +287,7 @@
 		color: var(--text-subtle);
 		font-weight: 500;
 	}
-	/* `.rank-pill` lives in src/lib/styles/leaderboard-table.css — shared
+	/* `.rank-num` lives in src/lib/styles/leaderboard-table.css — shared
 	   with SummaryTable so both views render the rank identically. */
 	/* Zero-shot column — three-state cell: ⚠️ (trained on, rendered
 	   via `.trained-warn` in leaderboard-table.css), False (clean),

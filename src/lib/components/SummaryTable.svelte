@@ -8,28 +8,16 @@
 	const INFO = {
 		...COLUMN_INFO,
 		rank: {
-			title: 'Rank (Borda)',
-			text: 'Rank is computed via the Borda count: each task votes for models by their relative performance. The model with the most votes across tasks gets the highest rank. Borda tends to reward consistent breadth over single peaks. It compares all models: model filters hide models without changing the order of the rest.'
+			title: 'Rank',
+			text: 'Models ranked by the score picked in Rank by (Elo, Borda, Mean (Task) or Mean (TaskType)). Models without that score come last. Under Elo, the small range is the ranks its 95% interval allows; hover it to see the models it can’t be told apart from.'
 		},
 		model: {
 			title: 'Model',
-			text: 'Missing results — the model may not have been run on the tasks in the benchmark. We only display models that have been run on at least one task. To submit results, see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/). A Pareto tag marks models on the size vs. score frontier of the current view: no other model scores higher with the same or fewer active parameters, or scores the same with fewer. Size here is active parameters, not the total shown under Parameters.'
+			text: 'Every model with results on at least one task of this benchmark. A model that’s missing may not have been run on it yet: see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/).'
 		},
 		zeroShot: {
 			title: 'Zero-shot %',
 			text: "What portion of the benchmark a model has not been trained on. 100% means fully out-of-distribution; 50% means it was fine-tuned on half the tasks. '⚠️ NA' means we don't know."
-		},
-		meanTask: {
-			title: 'Mean (Task)',
-			text: "Naïve average of the model's scores across every task in the benchmark. Continuous, simple to read, but tasks with higher score variance pull the mean around."
-		},
-		meanSubset: {
-			title: 'Mean (Subset)',
-			text: "Average of the model's scores across every task and subset (e.g. language), each with the same weight."
-		},
-		meanTaskType: {
-			title: 'Mean (TaskType)',
-			text: 'Weighted average computed by first averaging per task category (Classification, Retrieval, …) and then averaging across categories. Rewards models that perform well in every category.'
 		},
 		meanPublic: {
 			title: 'Mean (Public)',
@@ -121,7 +109,6 @@
 </script>
 
 <script lang="ts">
-	import { primaryMetricLabel } from '$lib/ranking';
 	import type { BenchmarkSummary, SummaryRow } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import {
@@ -150,7 +137,16 @@
 	import { opennessScore } from '$lib/openness';
 	import HoverPortal from './HoverPortal.svelte';
 	import InfoDot from './InfoDot.svelte';
+	import ScoreExplainer from './ScoreExplainer.svelte';
 	import MarkdownText from './MarkdownText.svelte';
+	import {
+		fmtScore,
+		isPartial,
+		scoreInfo as scoreInfoText,
+		scoreLabel,
+		scoreOf,
+		type ScoreKey
+	} from '$lib/score';
 
 	interface Props {
 		summary: BenchmarkSummary;
@@ -165,17 +161,40 @@
 		// models that can't encode one of them (e.g. a text-only model on a
 		// benchmark whose corpus is image+text).
 		benchmarkModalities?: string[];
+		// Score the table ranks by (`?score=`, picked in the page's "Rank by"),
+		// and the ones this benchmark offers (the explanation dialog's tabs).
+		scoreKey: ScoreKey;
+		scoreOptions: readonly ScoreKey[];
 	}
-	let { summary, active = true, benchmarkModalities = undefined }: Props = $props();
+	let {
+		summary,
+		active = true,
+		benchmarkModalities = undefined,
+		scoreKey,
+		scoreOptions
+	}: Props = $props();
+	let scoreInfo = $derived({
+		label: scoreLabel(scoreKey, summary),
+		info: scoreInfoText(scoreKey, summary)
+	});
+	let explainer = $state<ScoreExplainer>();
+	// Elo rank range under the pointer: the rows it spans get a bracket + tint.
+	// Pinned rows float to the top; the last one draws the divider.
+	let pinnedCount = $derived.by(() => {
+		if (!active || pinnedModels.size === 0) return 0;
+		let n = 0;
+		while (n < renderedRows.length && pinnedModels.has(rowId(renderedRows[n]))) n++;
+		return n;
+	});
+	let rangeHover = $state<[number, number] | null>(null);
 
 	type SortKey =
 		| 'rank'
 		| 'model'
+		| 'score'
 		| 'totalParams'
 		| 'openness'
 		| 'zeroShot'
-		| 'meanTask'
-		| 'meanTaskType'
 		| 'meanPublic'
 		| 'meanPrivate'
 		| `tt:${string}`
@@ -198,6 +217,10 @@
 				return { v: row.rank, missing: false };
 			case 'model':
 				return { v: row.model.displayName.toLowerCase(), missing: false };
+			case 'score': {
+				const v = scoreOf(row, scoreKey);
+				return { v: v ?? 0, missing: v == null };
+			}
 			case 'totalParams':
 				return { v: row.totalParamsB ?? 0, missing: !row.totalParamsB };
 			case 'openness': {
@@ -208,10 +231,6 @@
 				// -1 is the "unknown" sentinel; treat as missing so it sorts
 				// to the bottom regardless of direction.
 				return { v: row.zeroShotPct, missing: row.zeroShotPct === -1 };
-			case 'meanTask':
-				return { v: row.meanTask ?? 0, missing: row.meanTask == null };
-			case 'meanTaskType':
-				return { v: row.meanTaskType ?? 0, missing: row.meanTaskType == null };
 			case 'meanPublic': {
 				const v = publicMeansByRow.get(row) ?? null;
 				return { v: v ?? 0, missing: v == null };
@@ -363,59 +382,35 @@
 		}
 		return out;
 	});
-	// Walk rows once and produce all the per-column bests/worsts at once.
-	let meanStats = $derived.by(() => {
-		let bTask = -Infinity,
-			wTask = Infinity,
-			bType = -Infinity,
-			wType = Infinity;
-		let sawTask = false,
-			sawType = false;
+	// Shared axis for the score column's bars, spanning every row's score (and
+	// for BT its interval bounds). One axis for every row, so bars compare.
+	let scoreAxis = $derived.by(() => {
+		let lo = Infinity;
+		let hi = -Infinity;
 		for (const r of summary.rows) {
-			if (typeof r.meanTask === 'number') {
-				if (r.meanTask > bTask) bTask = r.meanTask;
-				if (r.meanTask < wTask) wTask = r.meanTask;
-				sawTask = true;
-			}
-			if (typeof r.meanTaskType === 'number') {
-				if (r.meanTaskType > bType) bType = r.meanTaskType;
-				if (r.meanTaskType < wType) wType = r.meanTaskType;
-				sawType = true;
-			}
+			const v = scoreOf(r, scoreKey);
+			if (v == null) continue;
+			lo = Math.min(lo, scoreKey === 'btScore' ? (r.btScoreLow ?? v) : v);
+			hi = Math.max(hi, scoreKey === 'btScore' ? (r.btScoreHigh ?? v) : v);
 		}
-		return {
-			bestMeanTask: sawTask ? bTask : 0,
-			worstMeanTask: sawTask ? wTask : 0,
-			bestMeanTaskType: sawType ? bType : 0,
-			worstMeanTaskType: sawType ? wType : 0
-		};
+		if (!Number.isFinite(lo)) return { lo: 0, hi: 1 };
+		const span = hi - lo || 1;
+		// Padded below so the lowest row still shows a stub of fill.
+		return { lo: lo - span * 0.1, hi: hi + span * 0.02 };
 	});
-	let bestMeanTask = $derived(meanStats.bestMeanTask);
-	let worstMeanTask = $derived(meanStats.worstMeanTask);
-	let bestMeanTaskType = $derived(meanStats.bestMeanTaskType);
-	let worstMeanTaskType = $derived(meanStats.worstMeanTaskType);
+	function axisPct(v: number): number {
+		const { lo, hi } = scoreAxis;
+		return Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
+	}
+	function scoreBarTitle(row: SummaryRow, v: number): string {
+		if (scoreKey !== 'btScore') return `${scoreInfo.label}: ${fmtScore(v, scoreKey)}`;
+		if (row.btScoreLow == null || row.btScoreHigh == null) return `Elo ${Math.round(v)}`;
+		return `Elo ${Math.round(v)}, 95% CI ${Math.round(row.btScoreLow)}–${Math.round(row.btScoreHigh)}`;
+	}
 	// Column visibility is declarative — `summary.aggregations` lists exactly
 	// which mean columns belong on this benchmark's leaderboard. Avoids
 	// inferring from the score data (which led to ViDoRe showing an empty
 	// Mean (TaskType) column it doesn't actually compute).
-	// HUME's primary metric is Mean (Subset), which `meanTask` then holds.
-	let showMeanTask = $derived(
-		(summary.aggregations?.includes('mean_task') ||
-			summary.aggregations?.includes('mean_subset')) ??
-			false
-	);
-	let meanTaskInfo = $derived(
-		summary.primaryMetric === 'mean_subset' ? INFO.meanSubset : INFO.meanTask
-	);
-	let rankInfo = $derived(
-		summary.sortBy?.length
-			? {
-					title: 'Rank',
-					text: `Models are ranked by ${primaryMetricLabel({ primaryMetric: summary.sortBy[0] })}. Model filters hide models without changing the order of the rest.`
-				}
-			: INFO.rank
-	);
-	let showMeanTaskType = $derived(summary.aggregations?.includes('mean_task_type') ?? false);
 	let showTaskTypes = $derived(summary.aggregations?.includes('task_types') ?? false);
 	let showPublicPrivate = $derived(summary.aggregations?.includes('public_private') ?? false);
 	// Gated on both the aggregation flag AND non-empty data — defends
@@ -510,6 +505,8 @@
 		text: string;
 		x: number;
 		y: number;
+		/** The score column's tip ends with "Learn more" (the full explanation). */
+		learnMore?: boolean;
 	};
 	let tipState = $state<TipState>({
 		visible: false,
@@ -519,7 +516,12 @@
 		y: 0
 	});
 	type ModelTip = {
-		showFor: (t: HTMLElement, row: SummaryRow, requiredModalities?: string[]) => void;
+		showFor: (
+			t: HTMLElement,
+			row: SummaryRow,
+			requiredModalities?: string[],
+			note?: string
+		) => void;
 		hide: () => void;
 	};
 	let modelTipPortal = $state<ModelTip | undefined>(undefined);
@@ -550,13 +552,31 @@
 			title,
 			text,
 			x: clampTipX(r.left + r.width / 2),
-			y: r.bottom
+			y: r.bottom,
+			learnMore: 'tipLearnMore' in cell.dataset
 		};
 	}
 
 	function showModelTip(e: PointerEvent | FocusEvent, row: SummaryRow) {
 		if (!isBoundaryCross(e)) return;
-		modelTipPortal?.showFor(e.currentTarget as HTMLElement, row, benchmarkModalities);
+		modelTipPortal?.showFor(
+			e.currentTarget as HTMLElement,
+			row,
+			benchmarkModalities,
+			unrankedNote(row)
+		);
+	}
+	// Why a row without a score is unranked, for the bottom of its hover.
+	function unrankedNote(row: SummaryRow): string | undefined {
+		if (scoreOf(row, scoreKey) != null) return undefined;
+		const missing = summary.tasks.filter((t) => typeof row.scoresByTask[t] !== 'number').length;
+		if (missing > 0)
+			return `Unranked: missing results on ${missing} of ${summary.tasks.length} ${
+				summary.tasks.length === 1 ? 'task' : 'tasks'
+			}.`;
+		return scoreKey === 'btScore'
+			? 'Unranked: missing results on tasks hidden by the filters (Elo needs every task).'
+			: 'Unranked: missing results.';
 	}
 	function hideModelTip(e?: PointerEvent | FocusEvent) {
 		if (e && !isBoundaryCross(e)) return;
@@ -613,8 +633,8 @@
 						scope="col"
 						class="sticky-left rank-head"
 						rowspan={cgRowspan}
-						data-tip-title={rankInfo.title}
-						data-tip={rankInfo.text}
+						data-tip-title={INFO.rank.title}
+						data-tip={INFO.rank.text}
 						onpointerenter={showTip}
 						onpointerleave={hideTip}
 						onfocusin={showTip}
@@ -623,7 +643,7 @@
 					>
 						<button class="sort-btn tbl-num" onclick={() => sort.click('rank')}>
 							<span>Rank</span>
-							<InfoDot ariaLabel="What is {rankInfo.title}?" />
+							<InfoDot ariaLabel="What is {INFO.rank.title}?" />
 							<span class="ind" class:on={sort.key === 'rank'}>{sort.icon('rank')}</span>
 						</button>
 					</th>
@@ -705,46 +725,25 @@
 							</button>
 						</th>
 					{/if}
-					{#if showMeanTask}
-						<th
-							class="tbl-num"
-							rowspan={cgRowspan}
-							data-tip-title={meanTaskInfo.title}
-							data-tip={meanTaskInfo.text}
-							onpointerenter={showTip}
-							onpointerleave={hideTip}
-							onfocusin={showTip}
-							onfocusout={hideTip}
-							aria-sort={sort.aria('meanTask')}
-						>
-							<button class="sort-btn tbl-num" onclick={() => sort.click('meanTask')}>
-								<span>{meanTaskInfo.title}</span>
-								<InfoDot ariaLabel="What is {meanTaskInfo.title}?" />
-								<span class="ind" class:on={sort.key === 'meanTask'}>{sort.icon('meanTask')}</span>
-							</button>
-						</th>
-					{/if}
-					{#if showMeanTaskType}
-						<th
-							class="tbl-num"
-							rowspan={cgRowspan}
-							data-tip-title={INFO.meanTaskType.title}
-							data-tip={INFO.meanTaskType.text}
-							onpointerenter={showTip}
-							onpointerleave={hideTip}
-							onfocusin={showTip}
-							onfocusout={hideTip}
-							aria-sort={sort.aria('meanTaskType')}
-						>
-							<button class="sort-btn tbl-num" onclick={() => sort.click('meanTaskType')}>
-								<span>Mean (TaskType)</span>
-								<InfoDot ariaLabel="What is {INFO.meanTaskType.title}?" />
-								<span class="ind" class:on={sort.key === 'meanTaskType'}
-									>{sort.icon('meanTaskType')}</span
-								>
-							</button>
-						</th>
-					{/if}
+					<th
+						scope="col"
+						class="score-head"
+						rowspan={cgRowspan}
+						aria-sort={sort.aria('score')}
+						data-tip-title={scoreInfo.label}
+						data-tip={scoreInfo.info}
+						data-tip-learn-more
+						onpointerenter={showTip}
+						onpointerleave={hideTip}
+						onfocusin={showTip}
+						onfocusout={hideTip}
+					>
+						<button class="sort-btn tbl-num score-head-inner" onclick={() => sort.click('score')}>
+							<span>{scoreInfo.label}</span>
+							<InfoDot ariaLabel="What is {scoreInfo.label}?" />
+							<span class="ind" class:on={sort.key === 'score'}>{sort.icon('score')}</span>
+						</button>
+					</th>
 					{#if showPublicPrivate}
 						<th
 							class="tbl-num"
@@ -854,13 +853,42 @@
 				{/if}
 			</thead>
 			<tbody>
-				{#each renderedRows as row (rowId(row))}
+				{#each renderedRows as row, i (rowId(row))}
 					{@const rid = rowId(row)}
-					<tr class:pinned={pinnedModels.has(rid)}>
+					{@const sv = scoreOf(row, scoreKey)}
+					{@const isPinned = active && pinnedModels.has(rid)}
+					<tr
+						class:unranked={sv == null}
+						class:pinned={isPinned}
+						class:pin-last={isPinned && i === pinnedCount - 1}
+						class:in-range={rangeHover !== null &&
+							row.rank >= rangeHover[0] &&
+							row.rank <= rangeHover[1]}
+					>
 						<td class="sticky-left">
 							<div class="rank-cell">
-								<PinButton name={rid} />
-								<span class="rank-pill">#{row.rank}</span>
+								<PinButton name={rid} pinned={isPinned} />
+								{#if sv == null}
+									<!-- No score for the pick (missing results): listed last, unranked;
+									     the model hover says what's missing. -->
+									<span class="rank-num rank-none" title="Unranked: missing results">–</span>
+								{:else if row.rankRange}
+									{@const range = row.rankRange}
+									<!-- Elo: the ranks its 95% interval allows; hovering brackets
+									     the rows it can't be told apart from. -->
+									<span
+										class="rank-stack"
+										role="img"
+										aria-label="Rank {row.rank}, could be {range[0]} to {range[1]}"
+										onpointerenter={() => (rangeHover = range)}
+										onpointerleave={() => (rangeHover = null)}
+									>
+										<span class="rank-num">{row.rank}</span>
+										<span class="rank-range">{range[0]}–{range[1]}</span>
+									</span>
+								{:else}
+									<span class="rank-num">{row.rank}</span>
+								{/if}
 							</div>
 						</td>
 						<th
@@ -915,22 +943,30 @@
 								{fmtZeroShot(row.zeroShotPct)}
 							</td>
 						{/if}
-						{#if showMeanTask}
-							<td
-								class="tbl-num {heat(row.meanTask, worstMeanTask, bestMeanTask)}"
-								class:tbl-best={row.meanTask === bestMeanTask}
-							>
-								{fmtPct(row.meanTask)}
-							</td>
-						{/if}
-						{#if showMeanTaskType}
-							<td
-								class="tbl-num {heat(row.meanTaskType, worstMeanTaskType, bestMeanTaskType)}"
-								class:tbl-best={row.meanTaskType === bestMeanTaskType}
-							>
-								{fmtPct(row.meanTaskType)}
-							</td>
-						{/if}
+						<td class="tbl-num score-cell">
+							<div class="score-cell-inner">
+								<span
+									class="score-value"
+									title={isPartial(row, scoreKey)
+										? 'Not evaluated on every task, so it has no score and no rank'
+										: undefined}>{fmtScore(sv, scoreKey)}</span
+								>
+								{#if sv != null}
+									{@const lo = scoreKey === 'btScore' ? row.btScoreLow : null}
+									{@const hi = scoreKey === 'btScore' ? row.btScoreHigh : null}
+									<span class="score-bar" title={scoreBarTitle(row, sv)}>
+										<span class="score-fill" style:width="{axisPct(sv)}%"></span>
+										{#if lo != null && hi != null}
+											<span
+												class="score-ci"
+												style:left="{axisPct(lo)}%"
+												style:width="{axisPct(hi) - axisPct(lo)}%"
+											></span>
+										{/if}
+									</span>
+								{/if}
+							</div>
+						</td>
 						{#if showPublicPrivate}
 							{@const mp = publicMeansByRow.get(row) ?? null}
 							{@const mpr = privateMeansByRow.get(row) ?? null}
@@ -994,6 +1030,16 @@
 		onPointerLeave={hideTip}
 	>
 		<span class="tip-portal-body"><MarkdownText text={tipState.text} /></span>
+		{#if tipState.learnMore}
+			<button
+				type="button"
+				class="tip-learn-more"
+				onclick={() => {
+					tipState = { ...tipState, visible: false };
+					explainer?.open();
+				}}>Learn more</button
+			>
+		{/if}
 	</HoverPortal>
 
 	<!-- Model-cell tooltip is the shared `ModelHoverPortal` so all three
@@ -1003,11 +1049,14 @@
 		bind:this={modelTipPortal}
 		paretoModels={summary.paretoModels}
 		paretoRanges={summary.paretoRanges}
+		{scoreKey}
 	/>
 
 	<!-- Per-cell openness breakdown — same card-style meter + dimensions. -->
 	<OpennessHoverPortal bind:this={opennessTipPortal} />
 </div>
+
+<ScoreExplainer bind:this={explainer} {scoreKey} {scoreOptions} {summary} />
 
 <style>
 	/* Stretch this table to the full main-column width — shared `.tbl` deliberately
@@ -1122,6 +1171,35 @@
 		gap: 8px;
 		padding: 4px 8px;
 	}
+	.rank-stack {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+	}
+	.rank-range {
+		font-size: 10.5px;
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+	/* Unranked rows (missing results): the name is greyed out (still a link);
+	   the rank shows "–". */
+	tr.unranked :global(:is(.tbl-model-name, .tbl-model-org, .tbl-model-sep)) {
+		color: var(--text-subtle);
+	}
+	.rank-none {
+		color: var(--text-subtle);
+		font-weight: 600;
+	}
+	/* Rows inside the hovered rank range: tinted, with a bar down the rank
+	   column that reads as one bracket across them. */
+	tr.in-range > :is(td, th) {
+		background-color: color-mix(in srgb, var(--primary) 8%, var(--surface));
+	}
+	tr.in-range > td.sticky-left {
+		box-shadow: inset 3px 0 0 var(--primary);
+	}
 	/* Combined pin + rank column. Single source of truth for the
 	   column width — `.sticky-model` reads the same token for its
 	   `left` offset so the two columns butt cleanly regardless of
@@ -1210,5 +1288,47 @@
 			min-width: 160px;
 			max-width: 200px;
 		}
+	}
+	/* Score column: the header names the picked score ("Rank by"); each cell is the number
+	   plus a square-cornered fill bar on one shared axis. Elo adds its
+	   95% CI as a black whisker (line with end caps) over the bar. */
+	/* Left-aligned, unlike the other number columns: each cell is the number
+	   followed by its bar, so the header sits over the number. */
+	.score-head-inner.sort-btn {
+		justify-content: flex-start;
+	}
+	.score-cell-inner {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 10px;
+	}
+	.score-value {
+		min-width: 3.5em;
+	}
+	.score-bar {
+		position: relative;
+		flex: none;
+		width: 128px;
+		height: 10px;
+		border-radius: 2px;
+		background: var(--surface-muted);
+	}
+	.score-fill {
+		position: absolute;
+		inset: 0 auto 0 0;
+		border-radius: 2px;
+		background: var(--heat);
+	}
+	/* Whisker: end caps as inline borders, the line as a centred 1.5px
+	   gradient stripe. */
+	.score-ci {
+		position: absolute;
+		top: 1px;
+		height: 8px;
+		min-width: 4px;
+		box-sizing: border-box;
+		border-inline: 1.5px solid var(--ink-strong);
+		background: linear-gradient(var(--ink-strong), var(--ink-strong)) center / 100% 1.5px no-repeat;
 	}
 </style>

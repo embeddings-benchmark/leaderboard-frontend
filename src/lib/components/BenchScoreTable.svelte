@@ -10,6 +10,7 @@
 		experiments?: Record<string, unknown> | null;
 		benchmarkName: string;
 		benchmarkDisplay: string;
+		version: string | null;
 		rank: number;
 		meanTask: number | null;
 		meanTaskType: number | null;
@@ -98,6 +99,8 @@
 							href={resolve('/benchmark/[name]', { name: slug(s.benchmarkName) })}
 						>
 							{s.benchmarkDisplay}
+							<!-- Versions share a display name ("English" is v1 and v2). -->
+							{#if s.version}<span class="bench-version">{s.version}</span>{/if}
 							{#if s.experiments}
 								({experimentLabel(s.experiments)}){/if}
 						</a>

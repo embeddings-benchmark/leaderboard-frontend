@@ -4,6 +4,8 @@ import type { BenchmarkSummary, ModelScores } from '../src/lib/types';
 test('compare keeps the default and multivector runs selected across reload', async ({ page }) => {
 	await page.route('**/v1/benchmarks/*/scores', async (route) => {
 		const response = await route.fetch();
+		// /compare also asks for benchmarks the mock doesn't have (404s).
+		if (!response.ok()) return route.fulfill({ response });
 		const summary: BenchmarkSummary = await response.json();
 		const base = { ...summary.rows[0], experiments: null };
 		const variant = { ...base, experiments: { vector_type: 'multi_vector' } };

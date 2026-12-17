@@ -122,6 +122,12 @@
 		border: 1px solid color-mix(in srgb, var(--tint-purple-fg) 35%, transparent);
 		border-radius: 999px;
 		white-space: nowrap;
+		/* A long label stops at the column width with an ellipsis; the full
+		   text is in the chip's title. */
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.modality-warn {
 		display: inline-flex;

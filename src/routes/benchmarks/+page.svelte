@@ -37,6 +37,7 @@
 	});
 
 	let allBenchmarks = $derived<Benchmark[]>(resolved?.all ?? []);
+	let versions = $derived(resolved?.versions ?? {});
 	// Defaults seed first; onMount below syncs from URL to avoid hydration mismatch.
 	let query = $state('');
 
@@ -188,7 +189,13 @@
 		const domains = domainFacet.picked;
 		const languages = languageFacet.picked;
 		const matches = (b: Benchmark) => {
-			if (q && !b.name.toLowerCase().includes(q) && !b.displayName.toLowerCase().includes(q))
+			// An older version's name finds its family's card.
+			const names = versions[b.name]?.map((v) => v.name) ?? [b.name];
+			if (
+				q &&
+				!names.some((n) => n.toLowerCase().includes(q)) &&
+				!b.displayName.toLowerCase().includes(q)
+			)
 				return false;
 			if (!modalityOff && !(b.modalities ?? []).some((m) => modalities.has(m))) return false;
 			if (!simplifiedOff && !(b.simplifiedTaskTypes ?? []).some((t) => types.has(t))) return false;
@@ -222,16 +229,18 @@
 	<main id="main-content" tabindex="-1" class="layout-main main">
 		<header class="hero">
 			<h1>All benchmarks</h1>
-			<p class="lead">
-				Every benchmark registered in mteb — including ones that aren't on the curated explorer
-				menu. Use the search box to find a benchmark by name.
-			</p>
 			<p class="contribute-note">
-				To add your benchmark, follow our
+				Click a card to see more about the benchmark and how each model performs on it. To add your
+				benchmark, follow our
 				<a
 					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_benchmark/"
 					target="_blank"
 					rel="noreferrer">contributor guide</a
+				>. Already have model scores? See the
+				<a
+					href="https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/"
+					target="_blank"
+					rel="noreferrer">submitting results guide</a
 				>.
 			</p>
 		</header>
@@ -287,7 +296,7 @@
 				</header>
 				<div class="grid card-grid">
 					{#each filteredAll as b (b.name)}
-						<BenchmarkCard {b} />
+						<BenchmarkCard {b} versions={versions[b.name]} />
 					{/each}
 				</div>
 			</section>
@@ -370,11 +379,6 @@
 		margin: 0 0 10px;
 		color: var(--ink-strong);
 	}
-	.lead {
-		font-size: 15px;
-		line-height: 1.55;
-	}
-
 	.count {
 		font-size: 12px;
 		color: var(--text-subtle);

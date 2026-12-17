@@ -4,9 +4,16 @@ import { error, redirect } from '@sveltejs/kit';
 import { building } from '$app/environment';
 import { resolve } from '$app/paths';
 import type { EntryGenerator, PageLoad } from './$types';
-import { HttpError, loadBenchmark, loadBenchmarks, loadSlugIndex } from '$lib/data/service';
+import {
+	HttpError,
+	loadBenchmark,
+	loadBenchmarks,
+	loadSlugIndex,
+	loadVersionIndex
+} from '$lib/data/service';
 import { resolveSlugParam, slug } from '$lib/format';
 import type { Benchmark } from '$lib/types';
+import type { BenchmarkVersion } from '$lib/versions';
 
 export const prerender = !process.env.BUILD_NO_PRERENDER;
 
@@ -27,7 +34,7 @@ export const load: PageLoad = async ({
 	fetch,
 	url,
 	untrack
-}): Promise<{ benchmark: Benchmark }> => {
+}): Promise<{ benchmark: Benchmark; versions: BenchmarkVersion[] }> => {
 	const { name, redirect: to } = resolveSlugParam(
 		params.name,
 		await loadSlugIndex('benchmarks', fetch),
@@ -46,5 +53,10 @@ export const load: PageLoad = async ({
 		}
 		throw e;
 	});
-	return { benchmark };
+	// Every version of this benchmark, newest first (empty when it has one),
+	// for the hero's version switcher and the older-version notice.
+	const versions = await loadVersionIndex(fetch)
+		.then((index) => index[benchmark.name] ?? [])
+		.catch(() => []);
+	return { benchmark, versions };
 };

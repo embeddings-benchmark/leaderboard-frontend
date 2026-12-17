@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { fmtCompact, slug, sortModalities } from '$lib/format';
+	import { fmtMetric } from '$lib/metric';
 	import { stickyHead } from '$lib/actions/sticky-head';
 	import type { SortState } from '$lib/stores/sort.svelte';
 	import ModalityIcon from './ModalityIcon.svelte';
@@ -77,7 +78,9 @@
 					<td class="tbl-num tbl-col-num">{fmtCompact(t.benchmarks.length)}</td>
 					<td class="tbl-num tbl-col-num">{fmtCompact(t.languages.length)}</td>
 					<td class="tbl-num tbl-col-num">{fmtCompact(t.numModels)}</td>
-					<td class="tbl-col-metric">{t.mainScore || '—'}</td>
+					<td class="tbl-col-metric" title={t.mainScore || undefined}
+						>{fmtMetric(t.mainScore) || '—'}</td
+					>
 				</tr>
 			{/each}
 		</tbody>
@@ -86,7 +89,6 @@
 
 <style>
 	.tbl-col-metric {
-		font-family: var(--font-mono);
 		font-size: 12px;
 		color: var(--ink-strong);
 	}

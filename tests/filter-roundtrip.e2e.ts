@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { startWithFiltersOpen } from './filters';
+
+// The filter sidebar is folded by default.
+test.beforeEach(({ page }) => startWithFiltersOpen(page));
 
 // Filter ⇄ chip ⇄ URL ⇄ Reset all roundtrip coverage.
 
@@ -24,6 +28,10 @@ function sidebarCheckbox(page: Page, label: string): Locator {
 		.locator('input[type=checkbox]');
 }
 async function togglePill(locator: Locator) {
+	// Centre it first: scrolled only to the viewport's edge, a pill can sit
+	// under the floating share / scroll-to-top buttons, which then take the
+	// forced click.
+	await locator.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 	await locator.click({ force: true });
 }
 
@@ -55,7 +63,8 @@ async function waitForCatalogue(page: Page) {
 }
 
 async function cardCount(page: Page): Promise<number> {
-	return page.locator('a[href*="/benchmark/"]').count();
+	// One title link per card (version links aside).
+	return page.locator('a.card-main[href*="/benchmark/"]').count();
 }
 
 test.describe('/benchmarks filter URL roundtrip', () => {
@@ -317,15 +326,42 @@ test.describe('/benchmark/[name] empty pick set drops every row', () => {
 	async function waitForTable(page: Page) {
 		await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 20_000 });
 	}
+	/** Open the Benchmark filters block, with its less used filters unfolded too. */
 	async function openScope(page: Page) {
-		const scopeToggle = page.getByRole('button', { name: /Benchmark scope/ });
+		const scopeToggle = page.getByRole('button', { name: /Benchmark filters/ });
 		if ((await scopeToggle.getAttribute('aria-expanded')) !== 'true') await scopeToggle.click();
+		const more = page
+			.locator('aside.sidebar section.block')
+			.filter({ has: scopeToggle })
+			.getByRole('button', { name: /more filters/ });
+		if (await more.count()) await more.click();
 	}
 	function scopeGroup(page: Page, label: RegExp): Locator {
 		return page
 			.locator('aside.sidebar .group')
 			.filter({ has: page.locator('.group-label', { hasText: label }) });
 	}
+
+	test('less used filters fold behind "more filters" unless in use', async ({ page }) => {
+		const activeLabel = page.locator('aside.sidebar .group-label', {
+			hasText: /^Active parameters/
+		});
+		await page.goto(url);
+		await waitForTable(page);
+		await expect(activeLabel).toHaveCount(0);
+		await page
+			.locator('aside.sidebar section.block')
+			.filter({ has: page.getByRole('button', { name: /Model filters/ }) })
+			.getByRole('button', { name: /more filters/ })
+			.click();
+		await expect(activeLabel).toBeVisible();
+
+		// A shared link with an active-parameter range shows that filter unfolded.
+		await page.goto(url + '?minActive=1&maxActive=1000');
+		await waitForTable(page);
+		await expect(activeLabel).toBeVisible();
+		await expect(activeChips(page).filter({ hasText: 'Active' })).toBeVisible();
+	});
 
 	test('deselecting every domain drops every row', async ({ page }) => {
 		await page.goto(url);
@@ -352,7 +388,7 @@ test.describe('/benchmark/[name] empty pick set drops every row', () => {
 
 		const scopeBlock = page
 			.locator('aside.sidebar section.block')
-			.filter({ has: page.getByRole('button', { name: /Benchmark scope/ }) });
+			.filter({ has: page.getByRole('button', { name: /Benchmark filters/ }) });
 		const modPill = scopeBlock.locator('label.pill[data-modality="text"] input[type=checkbox]');
 		await expect(modPill).toBeChecked();
 		await modPill.evaluate((cb: HTMLInputElement) => {
@@ -395,4 +431,19 @@ test('active chip layout: label + × indicator', async ({ page }) => {
 	const chip = activeChips(page).first();
 	await expect(chip).toContainText('Modality');
 	await expect(chip.locator('.x')).toContainText('×');
+});
+
+test.describe('filter sidebar', () => {
+	test('is folded by default and opens from the Filters button', async ({ page }) => {
+		// Undo this file's beforeEach for this test: a fresh session.
+		await page.addInitScript(() => sessionStorage.removeItem('filters-open'));
+		await page.goto('/benchmarks');
+		const toggle = page.locator('aside.sidebar .sidebar-toggle');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(toggle).toHaveText(/Filters/);
+		await expect(page.locator('aside.sidebar label.pill')).toHaveCount(0);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.locator('aside.sidebar label.pill').first()).toBeVisible();
+	});
 });

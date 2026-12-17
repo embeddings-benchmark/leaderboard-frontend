@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ScoreKey } from '$lib/score';
 	import type { BenchmarkPerLanguage, BenchmarkSummary, SummaryRow } from '$lib/types';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
 	import { isBoundaryCross } from '$lib/cell-hover';
@@ -70,6 +71,8 @@
 		active?: boolean;
 		// See `SummaryTable.svelte` — forwarded to `ModelCellName`.
 		benchmarkModalities?: string[];
+		// The page's Rank by, for the model hover's Pareto row.
+		scoreKey?: ScoreKey;
 	}
 	let {
 		summary,
@@ -77,7 +80,8 @@
 		tasks,
 		languages,
 		active = true,
-		benchmarkModalities = undefined
+		benchmarkModalities = undefined,
+		scoreKey
 	}: Props = $props();
 
 	// Strings, so a recomputed summary with the same scope doesn't refetch.
@@ -213,6 +217,14 @@
 		if (!active) return rows;
 		return floatPinnedToTop(rows, (r) => pinnedModels.has(rowId(r)), pinnedModels.size);
 	});
+	// Pinned rows float to the top; the last one draws the divider. Hidden
+	// (inactive) panes skip the pin subscription entirely.
+	let pinnedCount = $derived.by(() => {
+		if (!active || pinnedModels.size === 0) return 0;
+		let n = 0;
+		while (n < sortedRows.length && pinnedModels.has(rowId(sortedRows[n]))) n++;
+		return n;
+	});
 
 	function fmt(n: number | null): string {
 		if (n == null) return '—';
@@ -238,9 +250,6 @@
 </script>
 
 <div class="wrap">
-	<p class="muted head-note">
-		Per-language scores for the visible models. Click any column header to sort.
-	</p>
 	<div class="tbl-scroll" use:stickyHScroll>
 		<table class="tbl lang-table" use:stickyHead>
 			<caption class="sr-only">Per-language scores</caption>
@@ -262,12 +271,17 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each sortedRows as row (rowId(row))}
+				{#each sortedRows as row, i (rowId(row))}
 					{@const rid = rowId(row)}
 					{@const mean = rowMean(row)}
-					<tr class:pinned={pinnedModels.has(rid)}>
+					{@const isPinned = active && pinnedModels.has(rid)}
+					<tr
+						class="no-zebra"
+						class:pinned={isPinned}
+						class:pin-last={isPinned && i === pinnedCount - 1}
+					>
 						<td class="tbl-pin-col tbl-sticky-pin">
-							<PinButton name={rid} />
+							<PinButton name={rid} pinned={isPinned} />
 						</td>
 						<th
 							scope="row"
@@ -309,16 +323,13 @@
 		bind:this={tipPortal}
 		paretoModels={summary.paretoModels}
 		paretoRanges={summary.paretoRanges}
+		{scoreKey}
 	/>
 </div>
 
 <style>
 	.wrap {
 		padding-top: 8px;
-	}
-	/* `.muted` (color + margin: 0) lives in src/app.css. */
-	.head-note {
-		margin: 0 0 12px;
 	}
 	/* Per-language table always fits the main column; stretch to fill it. */
 	.lang-table {

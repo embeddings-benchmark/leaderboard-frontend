@@ -1,5 +1,5 @@
 import { PUBLIC_API_URL } from '$env/static/public';
-import type { ModelMeta } from './types';
+import type { Benchmark, ModelMeta } from './types';
 
 /**
  * Insert a space before each new capitalized word so CamelCase task type
@@ -69,7 +69,7 @@ export function missingModalities(
  */
 export function apiUrl(path: string | null | undefined): string | undefined {
 	if (!path) return undefined;
-	if (/^https?:\/\//i.test(path)) return path;
+	if (/^(https?:\/\/|data:)/i.test(path)) return path;
 	const base = PUBLIC_API_URL?.trim().replace(/\/$/, '') ?? '';
 	if (!base) return path; // offline build — return as-is, will 404 but harmlessly
 	return `${base}${path.startsWith('/') ? path : '/' + path}`;
@@ -118,6 +118,21 @@ function slugSegment(segment: string): string {
 	const s = segment.replace(SLUG_UNSAFE, '-').replace(/^-+|-+$/g, '');
 	// A name made only of punctuation would slug to '' — keep it addressable.
 	return s || encodeUrlPart(segment);
+}
+
+type BenchmarkTitle = Pick<Benchmark, 'displayName' | 'version'>;
+
+/** Avoid repeating a version already present in the display name. */
+export function benchmarkVersion({ version, displayName }: BenchmarkTitle): string | null {
+	if (!version) return null;
+	const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	if (new RegExp(`(^|[^\\w.])${escaped}(?![\\w.])`, 'i').test(displayName)) return null;
+	return version;
+}
+
+export function benchmarkLabel(b: BenchmarkTitle): string {
+	const v = benchmarkVersion(b);
+	return v ? `${b.displayName} ${v}` : b.displayName;
 }
 
 /**

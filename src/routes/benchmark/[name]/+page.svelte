@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
@@ -6,6 +7,8 @@
 	import { leaderboard } from '$lib/stores/leaderboard.svelte';
 	import { filters, applyFilters } from '$lib/stores/filters.svelte';
 	import { pinnedModels } from '$lib/stores/pinned.svelte';
+	import { score, type SizeAxis } from '$lib/stores/score.svelte';
+	import { availableScores, effectiveScore, scoreFn, scoreLabel, scoreOf } from '$lib/score';
 	import { safeIdle, safeCancelIdle } from '$lib/idle';
 	import { primeBenchmarkCache } from '$lib/data/service';
 	import type { PageData } from './$types';
@@ -25,9 +28,18 @@
 	import CiteBlock from '$lib/components/CiteBlock.svelte';
 	import CopyableId from '$lib/components/CopyableId.svelte';
 	import ShareUrlButton from '$lib/components/ShareUrlButton.svelte';
+	import BenchmarkIcon from '$lib/components/BenchmarkIcon.svelte';
 	import MarkdownText from '$lib/components/MarkdownText.svelte';
-	import { experimentLabel, apiUrl, isIconUrl, slug, sortModalities } from '$lib/format';
-	import CircleArrowUp from 'lucide-svelte/icons/circle-arrow-up';
+	import History from 'lucide-svelte/icons/history';
+	import { foldVersions } from '$lib/versions';
+	import {
+		benchmarkVersion,
+		experimentLabel,
+		apiUrl,
+		isIconUrl,
+		slug,
+		sortModalities
+	} from '$lib/format';
 	import { opennessScore, opennessDimensions, OPENNESS_DIMENSIONS } from '$lib/openness';
 	import { paretoStatus } from '$lib/pareto';
 	import { primaryMetricLabel } from '$lib/ranking';
@@ -35,6 +47,8 @@
 	import { getParam, updateUrl } from '$lib/url-state';
 	import ModelSearchBar from '$lib/components/ModelSearchBar.svelte';
 	import Tabs from '$lib/components/Tabs.svelte';
+	import AxisSelect from '$lib/components/AxisSelect.svelte';
+	import Switch from '$lib/components/Switch.svelte';
 	import SummaryTable from '$lib/components/SummaryTable.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import DownloadButton from '$lib/components/DownloadButton.svelte';
@@ -54,6 +68,23 @@
 	// Hero accent follows the canonical modality priority
 	// (`video → audio → image → text`) — matches the BenchmarkCard tint
 	// on /benchmarks so a card and its detail page read as the same surface.
+	// Version switcher + older-version notice. `versions` is newest first and
+	// empty for a benchmark with a single version.
+	let versions = $derived(data.versions);
+	let tag = $derived(benchmark && versions.length <= 1 ? benchmarkVersion(benchmark) : null);
+	let latestVersion = $derived(versions[0]);
+	let currentVersion = $derived(versions.find((v) => v.name === benchmarkName));
+	let onOlderVersion = $derived(!!latestVersion && latestVersion.name !== benchmarkName);
+	// Long lists fold to the newest few plus the open version.
+	let versionsExpanded = $state(false);
+	let foldedVersions = $derived(foldVersions(versions, benchmarkName));
+	let shownVersions = $derived(versionsExpanded ? versions : foldedVersions.shown);
+	// Switching keeps the tab, picked score and filters. The prerender has no
+	// query (and may not read it), so its hrefs gain one on hydration.
+	let versionSearch = $derived(browser ? page.url.search : '');
+	const versionHref = (name: string) =>
+		resolve('/benchmark/[name]', { name: slug(name) }) + versionSearch;
+
 	let accentModality = $derived(sortModalities(benchmark?.modalities)[0] ?? 'text');
 
 	type TabId = 'summary' | 'perf_size' | 'perf_time' | 'perf_task' | 'perf_language' | 'task_info';
@@ -205,11 +236,27 @@
 	// previous benchmark's rows — the table flashes stale data for the duration
 	// of the fetch. The summary's own `benchmarkName` is the authoritative
 	// "which benchmark does this payload represent" identifier.
-	let filteredSummary = $derived(
+	let currentSummary = $derived(
 		leaderboard.summary && leaderboard.summary.benchmarkName === benchmarkName
-			? applyFilters(leaderboard.summary)
+			? leaderboard.summary
 			: null
 	);
+	// Scores this benchmark offers, and the picked one resolved against them
+	// (a `?score=` the benchmark lacks falls back without rewriting the URL).
+	let scoreOptions = $derived(currentSummary ? availableScores(currentSummary) : []);
+	let scoreKey = $derived(effectiveScore(score.key, scoreOptions));
+	let rankOptions = $derived(
+		scoreOptions.map((k) => ({ value: k, label: scoreLabel(k, currentSummary ?? undefined) }))
+	);
+	const SIZE_OPTIONS: { value: SizeAxis; label: string }[] = [
+		{ value: 'active', label: 'Active parameters' },
+		{ value: 'total', label: 'Total parameters' }
+	];
+	let isTableTab = $derived(
+		activeTab === 'summary' || activeTab === 'perf_task' || activeTab === 'perf_language'
+	);
+	let isChartTab = $derived(activeTab === 'perf_size' || activeTab === 'perf_time');
+	let filteredSummary = $derived(currentSummary ? applyFilters(currentSummary, scoreKey) : null);
 	// Scope of the per-language scores; `undefined` when not narrowed.
 	let pickedTasks = $derived(
 		filteredSummary &&
@@ -226,8 +273,9 @@
 	// Count of fully-evaluated models: `meanTask` is `null` whenever a row is
 	// missing any task cell, so non-null means every task in the benchmark
 	// scored. Used by the Models KPI so partial-coverage rows aren't tallied.
+	// `null` while the scores load, so the hero shows "–" rather than a false 0.
 	let fullyEvaluatedCount = $derived(
-		filteredSummary?.rows.filter((r) => r.meanTask !== null).length ?? 0
+		filteredSummary ? filteredSummary.rows.filter((r) => r.meanTask !== null).length : null
 	);
 
 	// CSV builders for the three downloadable tabs. Wrapped as lazy closures
@@ -237,6 +285,8 @@
 		const aggs = new Set(s.aggregations ?? []);
 		const showTask = aggs.has('mean_task') || aggs.has('mean_subset');
 		const showType = aggs.has('mean_task_type');
+		const showBtScore = s.rows.some((r) => typeof r.btScore === 'number');
+		const paretoScore = scoreFn(scoreKey);
 		const showPP = aggs.has('public_private');
 		const showTT = aggs.has('task_types');
 		const publicNames = new Set(s.tasksMeta.filter((t) => t.isPublic !== false).map((t) => t.name));
@@ -276,6 +326,8 @@
 			'Openness Score',
 			...OPENNESS_DIMENSIONS.map((d) => `Openness: ${d.label}`),
 			'Pareto Optimal',
+			'Borda',
+			...(showBtScore ? ['Elo', 'Elo Low', 'Elo High'] : []),
 			...(showTask ? [primaryMetricLabel(s)] : []),
 			...(showType ? ['Mean (TaskType)'] : []),
 			...(showPP ? ['Mean (Public)', 'Mean (Private)'] : []),
@@ -307,7 +359,14 @@
 				row.maxTokens,
 				oScore,
 				...OPENNESS_DIMENSIONS.map((_, i) => (oScore === null ? null : bool(oDims[i].open))),
-				bool(paretoStatus(row, s.paretoModels)),
+				bool(paretoStatus(row, s.paretoModels, paretoScore)),
+				// Blank for partially evaluated models, as in the table.
+				scoreOf(row, 'borda'),
+				...(showBtScore
+					? scoreOf(row, 'btScore') == null
+						? [null, null, null]
+						: [row.btScore ?? null, row.btScoreLow ?? null, row.btScoreHigh ?? null]
+					: []),
 				...(showTask ? [pct(row.meanTask)] : []),
 				...(showType ? [pct(row.meanTaskType)] : []),
 				...(showPP ? [pct(meanOver(row, publicNames)), pct(meanOver(row, privateNames))] : []),
@@ -357,55 +416,65 @@
 				<a class="back" href={resolve('/')}>← Back home</a>
 			</section>
 		{:else}
+			{#if onOlderVersion && latestVersion}
+				<p class="older-note">
+					<History size={16} aria-hidden="true" />
+					<span
+						>You're viewing an older version of {benchmark.displayName},
+						<strong>{currentVersion?.label}</strong>. Scores and ranks may differ from the latest.</span
+					>
+					<!-- versionHref resolves the route, then adds the query. -->
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+					<a href={versionHref(latestVersion.name)}>Go to the latest ({latestVersion.label}) →</a>
+				</p>
+			{/if}
 			<section class="hero panel hero-grid accent-rail" data-modality={accentModality}>
-				{#if benchmark.newVersion?.length}
-					<aside class="newer-banner" aria-label="Newer version available">
-						<CircleArrowUp size={18} aria-hidden="true" />
-						<p>
-							A newer version of this benchmark is available:
-							{#each benchmark.newVersion as nv (nv)}
-								<a class="newer-link" href={resolve('/benchmark/[name]', { name: slug(nv) })}
-									>{nv} →</a
-								>
-							{/each}
-						</p>
-					</aside>
-				{/if}
 				<div class="hero-left">
-					<div class="title-block">
-						{#if benchmark.icon}
-							{#if isIconUrl(benchmark.icon)}
-								<img
-									class="hero-icon icon-tile"
-									src={apiUrl(benchmark.icon)}
-									alt="{benchmark.displayName} icon"
-									width="32"
-									height="32"
-									fetchpriority="high"
-									crossorigin="anonymous"
-								/>
-							{:else}
-								<span class="hero-icon icon-tile icon-tile-text" aria-hidden="true"
-									>{benchmark.icon}</span
-								>
-							{/if}
+					<!-- One line: name, version switcher, exact id and Cite. -->
+					<div class="title-row">
+						<h1>
+							<BenchmarkIcon icon={benchmark.icon} size={30} />
+							<span
+								>{benchmark.displayName}{#if tag}<span class="bench-version">{tag}</span>{/if}</span
+							>
+						</h1>
+						{#if versions.length > 1}
+							<nav class="versions" aria-label="Versions of {benchmark.displayName}">
+								{#each shownVersions as v (v.name)}
+									<!-- versionHref resolves the route, then adds the query. -->
+									<!-- eslint-disable svelte/no-navigation-without-resolve -->
+									<a
+										href={versionHref(v.name)}
+										aria-current={v.name === benchmarkName ? 'page' : undefined}
+										title={v.name === latestVersion?.name ? 'Latest version' : undefined}
+										>{v.label}</a
+									>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{/each}
+								{#if foldedVersions.hidden > 0}
+									<button
+										type="button"
+										class="versions-toggle"
+										aria-expanded={versionsExpanded}
+										onclick={() => (versionsExpanded = !versionsExpanded)}
+										>{versionsExpanded ? 'Show fewer' : `+${foldedVersions.hidden} more`}</button
+									>
+								{/if}
+							</nav>
 						{/if}
-						<div class="title-text">
-							<h1>{benchmark.displayName}</h1>
-							<div class="id-row">
-								<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
-								<CiteBlock kind="benchmark" citation={benchmark.citation} />
-							</div>
-						</div>
+						<CopyableId value={benchmark.name} ariaLabel="Copy benchmark id" />
+						<CiteBlock kind="benchmark" citation={benchmark.citation} />
 					</div>
-					<p class="desc"><MarkdownText text={benchmark.description} /></p>
-					{#if benchmark.reference}
-						<!-- External paper URL -->
-						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a class="ref" href={benchmark.reference} target="_blank" rel="noreferrer">
-							Reference paper →
-						</a>
-					{/if}
+					<p class="desc">
+						<MarkdownText text={benchmark.description} />
+						{#if benchmark.reference}
+							<!-- External paper URL -->
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+							<a class="ref" href={benchmark.reference} target="_blank" rel="noreferrer"
+								>Reference paper →</a
+							>
+						{/if}
+					</p>
 				</div>
 				<div class="kpis">
 					<div class="kpi">
@@ -424,24 +493,50 @@
 					</div>
 					<div class="kpi">
 						<span class="kpi-label">Models</span>
-						<span class="kpi-value">{fullyEvaluatedCount}</span>
+						<span class="kpi-value">{fullyEvaluatedCount ?? '–'}</span>
 					</div>
 				</div>
 			</section>
 
 			<Tabs tabs={TABS} active={activeTab} onSelect={(id) => (activeTab = id)} />
 
+			<!-- Only over a table that's still shown (recomputing for a language
+			     filter); a benchmark that's loading shows the skeleton alone. -->
 			<ProgressBar
-				active={leaderboard.loading || leaderboard.refetching}
-				label={leaderboard.refetching ? 'Recomputing scores' : 'Loading benchmark'}
+				active={leaderboard.refetching && !!filteredSummary}
+				label="Recomputing scores"
 			/>
 
-			{#if activeTab === 'summary' || activeTab === 'perf_task' || activeTab === 'perf_language'}
+			<!-- Search (table tabs), the score every tab ranks by, the size chart's
+			     X axis and the download, on one row. -->
+			{#if activeTab !== 'task_info'}
 				<div class="toolbar-row">
-					<ModelSearchBar
-						matchCount={filteredSummary?.rows.length}
-						totalCount={leaderboard.summary?.rows.length}
-					/>
+					{#if isTableTab}
+						<ModelSearchBar
+							matchCount={filteredSummary?.rows.length}
+							totalCount={leaderboard.summary?.rows.length}
+						/>
+					{/if}
+					{#if rankOptions.length > 1}
+						<AxisSelect
+							label="Rank by"
+							value={scoreKey}
+							options={rankOptions}
+							onChange={(v) => (score.key = v)}
+						/>
+					{/if}
+					{#if activeTab === 'perf_size'}
+						<AxisSelect
+							label="X axis"
+							value={score.sizeAxis}
+							options={SIZE_OPTIONS}
+							onChange={(v) => (score.sizeAxis = v)}
+						/>
+					{/if}
+					<!-- Elo's interval whiskers on the charts (only Elo has one). -->
+					{#if isChartTab && scoreKey === 'btScore'}
+						<Switch label="95% CI" checked={score.showCi} onChange={(v) => (score.showCi = v)} />
+					{/if}
 					{#if activeTab === 'summary' && filteredSummary}
 						<DownloadButton
 							filename="{sanitizeFilename(benchmark.name)}_summary"
@@ -480,30 +575,32 @@
 								summary={filteredSummary}
 								active={activeTab === 'summary'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
+								{scoreOptions}
 							/>
 						</div>
 					{/if}
 					{#if visited.has('perf_size')}
 						<div class="tab-pane" class:active={activeTab === 'perf_size'}>
-							<PerfSizeTab summary={filteredSummary} />
+							<PerfSizeTab summary={filteredSummary} {scoreKey} />
 						</div>
 					{/if}
 					{#if visited.has('perf_time')}
 						<div class="tab-pane" class:active={activeTab === 'perf_time'}>
-							<PerfTimeTab summary={filteredSummary} />
+							<PerfTimeTab summary={filteredSummary} {scoreKey} />
 						</div>
 					{/if}
 					{#if visited.has('perf_task')}
 						<!-- `data-prepaint`: keep the pane in the paint pipeline while
 						     hidden (clip-path: inset(100%) below). Browser caches the
 						     painted layer so first click after the idle pre-mount is
-						     nearly instant. Only applied to table panes — Plotly tabs
-						     need a real-size container on mount. -->
+						     nearly instant. Only applied to table panes. -->
 						<div class="tab-pane" class:active={activeTab === 'perf_task'} data-prepaint>
 							<PerTaskTab
 								summary={filteredSummary}
 								active={activeTab === 'perf_task'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
 							/>
 						</div>
 					{/if}
@@ -516,6 +613,7 @@
 								languages={pickedLanguages}
 								active={activeTab === 'perf_language'}
 								benchmarkModalities={benchmark.modalities}
+								{scoreKey}
 								bind:this={perLanguageTab}
 							/>
 						</div>
@@ -545,154 +643,170 @@
 		padding: 18px 12px 40px 28px;
 	}
 
-	/* Superseded benchmark: a full-width row at the top of the hero, pointing
-	   at the newer version(s). Same palette as BenchmarkCard's `.newer-note`. */
-	.newer-banner {
-		grid-column: 1 / -1;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px 14px;
-		background: color-mix(in srgb, var(--primary-soft) 60%, transparent);
-		border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent);
-		border-radius: 10px;
-		color: var(--primary-strong);
-		font-size: 14px;
-	}
-	.newer-banner :global(svg) {
-		flex-shrink: 0;
-	}
-	.newer-banner p {
-		margin: 0;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 8px;
-	}
-	.newer-link {
-		font-family: var(--font-mono);
-		font-size: 13px;
-		font-weight: 600;
-		padding: 2px 8px;
-		background: var(--surface);
-		border-radius: 6px;
-		color: var(--primary-strong);
-		text-decoration: none;
-	}
-	.newer-link:hover {
-		text-decoration: underline;
-	}
-	.newer-link:focus-visible {
-		outline: 2px solid var(--primary);
-		outline-offset: 2px;
-	}
-
 	/* `.hero-grid` shell from detail-page.css; overrides hug KPIs to content. */
 	.hero {
 		--hero-cols: minmax(0, 1fr) auto;
-		--hero-padding-block: 22px;
+		--hero-padding-block: 18px;
 		--hero-padding-inline: 30px 26px;
 		--hero-margin-block-end: 16px;
 	}
 	.hero[data-modality] {
 		--card-accent: var(--modality-tint-fg);
 	}
-	.title-block {
+	/* Name, version switcher, exact id and Cite on one line. */
+	.title-row {
 		display: flex;
-		/* Top-align so the hero icon sits next to the h1's row, not
-		   vertically centred between the h1 and the id pill below it. */
-		align-items: flex-start;
 		flex-wrap: wrap;
-		gap: 10px;
+		align-items: center;
+		gap: 8px 10px;
 		margin-bottom: 8px;
 	}
-	/* Stack the display name and the id pill vertically so the pill
-	   sits *under* the name instead of being centred beside it. */
-	.title-text {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 4px;
-		min-width: 0;
-	}
-	.hero-icon {
-		--icon-size: 32px;
-		--icon-radius: 5px;
-		--icon-font-size: 22px;
-	}
 	.hero-left h1 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		font-size: 26px;
 		font-weight: 700;
 		letter-spacing: -0.01em;
 		line-height: 1.1;
-		margin: 0;
+		margin: 0 4px 0 0;
 		color: var(--ink-strong);
 	}
-	.desc {
-		color: var(--text-muted);
-		margin: 0 0 12px;
+	/* CopyableId pins itself to the top of flex rows; centre it like Cite. */
+	.title-row :global(.copyable-id) {
+		align-self: center;
 	}
-	.ref {
+	/* Version switcher: newest first, the open version filled. */
+	.versions {
+		display: inline-flex;
+		flex-wrap: wrap;
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		overflow: hidden;
+		background: var(--surface);
+	}
+	.versions a,
+	.versions-toggle {
+		display: inline-flex;
+		align-items: center;
+		height: 26px;
+		padding: 0 10px;
+		border-left: 1px solid var(--border);
 		font-size: 13px;
 		font-weight: 600;
+		color: var(--text-muted);
+		text-decoration: none;
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
 	}
-	/* Id pill + cite button share a row under the display name. */
-	.id-row {
+	.versions a:first-child {
+		border-left: 0;
+	}
+	.versions-toggle {
+		border: 0;
+		border-left: 1px solid var(--border);
+		background: var(--surface-muted);
+		font-family: inherit;
+		cursor: pointer;
+	}
+	.versions-toggle:hover {
+		color: var(--primary-strong);
+	}
+	.versions-toggle:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
+	.versions a:hover {
+		background: var(--surface-muted);
+		color: var(--text);
+	}
+	.versions a[aria-current='page'] {
+		background: var(--primary);
+		color: var(--surface);
+	}
+	.versions a:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
+	}
+	/* On an older version: points at the latest. */
+	.older-note {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: 6px 10px;
+		margin: 0 0 12px;
+		padding: 10px 14px;
+		border: 1px solid color-mix(in srgb, var(--tint-amber-fg) 30%, transparent);
+		border-radius: 10px;
+		background: var(--tint-amber);
+		color: var(--text);
+		font-size: 14px;
 	}
+	/* Shrinks beside the icon instead of wrapping under it. */
+	.older-note > span {
+		flex: 1 1 220px;
+		min-width: 0;
+	}
+	.older-note :global(svg) {
+		flex: none;
+		color: var(--tint-amber-fg);
+	}
+	.older-note a {
+		margin-left: auto;
+		font-weight: 600;
+		color: var(--primary-strong);
+		white-space: nowrap;
+	}
+	.desc {
+		color: var(--text-muted);
+		margin: 0;
+		max-width: 110ch;
+	}
+	.ref {
+		margin-left: 4px;
+		font-size: 13px;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	/* The numbers side by side, label over value. */
 	.kpis {
 		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		align-self: start;
+		gap: 28px;
+		align-self: center;
 	}
 	.kpi {
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		padding: 6px 12px;
-		min-width: 150px;
+		flex-direction: column;
+		gap: 2px;
+		padding: 0;
 	}
 	.kpi-label {
-		font-size: 11px;
-		letter-spacing: 0.04em;
+		font-size: 10.5px;
+		letter-spacing: 0.07em;
 		text-transform: uppercase;
 		color: var(--text-subtle);
 		font-weight: 600;
+		white-space: nowrap;
 	}
 	.kpi-value {
-		font-size: 15px;
+		font-size: 20px;
 		font-weight: 700;
-		color: var(--text);
+		color: var(--ink-strong);
 		font-variant-numeric: tabular-nums;
 	}
 	@media (max-width: 1000px) {
+		/* Single column: the numbers go under the text, left-aligned. */
 		.kpis {
-			flex-direction: row;
+			align-self: start;
 			flex-wrap: wrap;
-		}
-		.kpi {
-			min-width: 0;
-			flex: 1;
+			gap: 12px 28px;
 		}
 	}
 	@media (max-width: 640px) {
-		/* 4 KPIs on a 375 px row leaves ~80 px each, which makes the
-		   value (e.g. 380 models) burst out of the chip. A 2×2 grid
-		   gives each ~150 px and stacks the value under the label
-		   so big numbers always fit inside their tile. */
+		/* 4 numbers on a 375 px row don't fit: a 2×2 grid instead. */
 		.kpis {
 			display: grid;
 			grid-template-columns: 1fr 1fr;
-			gap: 6px;
-		}
-		.kpi {
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 2px;
 		}
 		.kpi-value {
 			font-size: 18px;
@@ -740,15 +854,23 @@
 		overflow: hidden;
 		pointer-events: none;
 	}
+	/* The row owns its spacing, so tabs without the search bar (the charts)
+	   keep the same gap under the tab strip. */
 	.toolbar-row {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px;
-	}
-	.toolbar-row :global(.bar) {
-		flex: 1;
-		min-width: 0;
+		gap: 8px 16px;
 		margin: 8px 0;
+	}
+	/* Search, then Rank by / X axis from the left; Download CSV at the right
+	   end. On a phone the search takes the first line and the rest wrap. */
+	.toolbar-row :global(.bar) {
+		flex: 0 1 420px;
+		min-width: 0;
+	}
+	.toolbar-row :global(.dl) {
+		margin-left: auto;
 	}
 
 	.empty {

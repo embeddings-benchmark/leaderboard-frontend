@@ -127,6 +127,13 @@ const MTEB_MULTILINGUAL_V2 = makeBenchmark({
 }`
 });
 
+// Featured on the home page (General).
+const MTEB_MULTILINGUAL_V22: Benchmark = {
+	...MTEB_MULTILINGUAL_V2,
+	name: 'MTEB(Multilingual, v2.2)',
+	displayName: 'MTEB(Multilingual, v2.2)'
+};
+
 const MTEB_ENG_V2 = makeBenchmark({
 	name: 'MTEB(eng, v2)',
 	displayName: 'MTEB(eng, v2)',
@@ -168,7 +175,11 @@ const MAEB_AUDIO_ONLY = makeBenchmark({
 const MTEB_CODE = makeBenchmark({ name: 'MTEB(Code, v1)' });
 const MTEB_LAW = makeBenchmark({ name: 'MTEB(Law, v1)' });
 const MTEB_MEDICAL = makeBenchmark({ name: 'MTEB(Medical, v1)' });
-const CHEM_TEB = makeBenchmark({ name: 'ChemTEB' });
+const CHEM_TEB = makeBenchmark({
+	name: 'ChemTEB',
+	version: 'v1',
+	icon: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22/%3E%3C/svg%3E'
+});
 const COREB = makeBenchmark({ name: 'CoREB(v1)' });
 
 const MTEB_EUROPE = makeBenchmark({ name: 'MTEB(Europe, v1)' });
@@ -179,8 +190,16 @@ const MTEB_DEU = makeBenchmark({ name: 'MTEB(deu, v1)' });
 const MTEB_FRA = makeBenchmark({ name: 'MTEB(fra, v1)' });
 
 const RTEB_BETA = makeBenchmark({ name: 'RTEB(beta)' });
-const RTEB_ENG = makeBenchmark({ name: 'RTEB(eng, beta)' });
+// Tasks RtebEng_6..8 are private (see `PRIVATE_TASKS` in mock-api.ts): the
+// /compare public vs. private plot needs a benchmark with both kinds.
+const RTEB_ENG = makeBenchmark({
+	name: 'RTEB(eng, beta)',
+	taskTypes: ['Retrieval'],
+	tasks: Array.from({ length: 8 }, (_, i) => `RtebEng_${i + 1}`)
+});
 const VIDORE_V3 = makeBenchmark({ name: 'ViDoRe(v3)' });
+// Featured on the home page.
+const VIDORE_V31 = makeBenchmark({ name: 'ViDoRe(v3.1)', modalities: ['text', 'image'] });
 const JINA_VDR = makeBenchmark({ name: 'JinaVDR' });
 const VIDORE_V1V2 = makeBenchmark({ name: 'ViDoRe(v1&v2)' });
 
@@ -255,12 +274,14 @@ const LMEB = makeBenchmark({
 });
 const BRIGHT = makeBenchmark({ name: 'BRIGHT' });
 
-// Dedicated superseded/current pair for the visual tests and the newer-version
-// banner e2e test. Off the menu and used nowhere else, so changes to the other
-// fixtures never move the screenshot baselines. Every field the hero renders
-// is pinned here.
+// Dedicated benchmarks for the version visual tests and e2e tests: a
+// superseded/current pair, a single version, and a family of ten versions
+// (the card folds it). Off the menu and used nowhere else, so changes to the
+// other fixtures never move the screenshot baselines. Every field the hero
+// renders is pinned here.
 const VISUAL_BENCH_FIELDS = {
-	description: 'Fixed description for the newer-version screenshot tests.',
+	displayName: 'VisualBench',
+	description: 'Fixed description for the benchmark-version screenshot tests.',
 	reference: undefined,
 	citation: undefined,
 	icon: undefined,
@@ -274,9 +295,43 @@ const VISUAL_BENCH_FIELDS = {
 const VISUAL_BENCH_V1 = makeBenchmark({
 	...VISUAL_BENCH_FIELDS,
 	name: 'VisualBench(v1)',
+	version: 'v1',
 	newVersion: ['VisualBench(v2)']
 });
-const VISUAL_BENCH_V2 = makeBenchmark({ ...VISUAL_BENCH_FIELDS, name: 'VisualBench(v2)' });
+const VISUAL_BENCH_V2 = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualBench(v2)',
+	version: 'v2'
+});
+const VISUAL_SOLO = makeBenchmark({
+	...VISUAL_BENCH_FIELDS,
+	name: 'VisualSolo(v1)',
+	version: 'v1',
+	displayName: 'VisualSolo'
+});
+// Oldest first; each links to the next.
+const VISUAL_MANY_VERSIONS = [
+	'v1',
+	'v1.1',
+	'v2',
+	'v2.1',
+	'v2.2',
+	'v3',
+	'v3.1',
+	'v3.2',
+	'v3.3',
+	'v3.4'
+];
+const VISUAL_MANY = VISUAL_MANY_VERSIONS.map((v, i) =>
+	makeBenchmark({
+		...VISUAL_BENCH_FIELDS,
+		name: `VisualMany(${v})`,
+		version: v,
+		displayName: 'VisualMany',
+		newVersion:
+			i + 1 < VISUAL_MANY_VERSIONS.length ? [`VisualMany(${VISUAL_MANY_VERSIONS[i + 1]})`] : null
+	})
+);
 
 const BEIR = makeBenchmark({ name: 'BEIR' });
 const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
@@ -284,6 +339,7 @@ const NANO_BEIR = makeBenchmark({ name: 'NanoBEIR' });
 export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 	[
 		MTEB_MULTILINGUAL_V2,
+		MTEB_MULTILINGUAL_V22,
 		MTEB_ENG_V2,
 		HUME_V1,
 		MIEB_MULTILINGUAL,
@@ -306,6 +362,7 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		RTEB_BETA,
 		RTEB_ENG,
 		VIDORE_V3,
+		VIDORE_V31,
 		JINA_VDR,
 		VIDORE_V1V2,
 		RTEB_FIN,
@@ -320,7 +377,9 @@ export const BENCHMARK_INDEX: Record<string, Benchmark> = Object.fromEntries(
 		BEIR,
 		NANO_BEIR,
 		VISUAL_BENCH_V1,
-		VISUAL_BENCH_V2
+		VISUAL_BENCH_V2,
+		VISUAL_SOLO,
+		...VISUAL_MANY
 	].map((b) => [b.name, b])
 );
 
@@ -332,6 +391,7 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 		open: true,
 		children: [
 			MTEB_MULTILINGUAL_V2,
+			MTEB_MULTILINGUAL_V22,
 			MTEB_ENG_V2,
 			HUME_V1,
 			{
@@ -365,7 +425,7 @@ export const BENCHMARK_MENU: MenuEntry[] = [
 			{
 				name: 'Image',
 				open: true,
-				children: [VIDORE_V3, JINA_VDR, { name: 'Other', children: [VIDORE_V1V2] }]
+				children: [VIDORE_V31, VIDORE_V3, JINA_VDR, { name: 'Other', children: [VIDORE_V1V2] }]
 			},
 			{
 				name: 'Domain-Specific',

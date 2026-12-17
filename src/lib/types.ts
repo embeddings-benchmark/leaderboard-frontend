@@ -45,7 +45,8 @@ export interface CustomGrouping {
 export interface Benchmark {
 	name: string;
 	displayName: string;
-	icon?: string;
+	version?: string | null;
+	icon?: string | null;
 	description: string;
 	reference?: string;
 	citation?: string;
@@ -232,6 +233,26 @@ export interface SummaryRow {
 	// subset (ViDoRe family). `null` for benchmarks without that split.
 	meanPublic?: number | null;
 	meanPrivate?: number | null;
+	// Bradley-Terry ("BT score") rating from per-task head-to-head wins, centered on
+	// 1000 over all models (partial ones included, so full ones sit above it), with a 95% bootstrap interval (`mteb/benchmarks/_bradley_terry.py`).
+	// Computed by the API over the full task set and kept as-is under sidebar
+	// filters (no client-side refit). Absent on an older API response.
+	btScore?: number | null;
+	btScoreLow?: number | null;
+	btScoreHigh?: number | null;
+	// Frontend-only, set by `applyFilters` when ranking by Elo: the ranks this
+	// row's 95% interval allows among the scored rows in view, `[best, worst]`
+	// (`rankRanges` in `$lib/score`). Absent when it is a single rank.
+	rankRange?: [number, number];
+	// Frontend-only, set by `applyFilters`: Borda points over the visible tasks
+	// and rows (sum over tasks of the number of models ranked below; ties split).
+	bordaPoints?: number;
+	// Frontend-only, set by `applyFilters`: whether the row has a score on
+	// every task of the benchmark / every visible task. A partial row shows
+	// no BT / Borda score and is ranked after every scored row (`scoreOf`,
+	// `unscoredLast` in `$lib/score`).
+	// Absent means not checked, treated as complete.
+	coverage?: { benchmark: boolean; visible: boolean };
 	scoresByTaskType: Record<string, number>;
 	// Flat per-task mean (averaged across subsets / languages). Drives
 	// every existing per-task UI; the language filter overrides via

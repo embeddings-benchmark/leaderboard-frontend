@@ -12,9 +12,12 @@
 
 	interface Props {
 		name: string;
+		/** The pinned state, when the row already knows it. A hidden tab passes
+		 *  `active && …` so a pin elsewhere doesn't touch its rows. */
+		pinned?: boolean;
 	}
-	let { name }: Props = $props();
-	let on = $derived(pinnedModels.has(name));
+	let { name, pinned }: Props = $props();
+	let on = $derived(pinned ?? pinnedModels.has(name));
 	let label = $derived(on ? 'Unpin row' : 'Pin row');
 </script>
 

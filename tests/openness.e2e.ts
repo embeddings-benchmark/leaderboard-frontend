@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { startWithFiltersOpen } from './filters';
+
+// The filter sidebar is folded by default.
+test.beforeEach(({ page }) => startWithFiltersOpen(page));
 
 // Openness column + filter coverage across the two tables that render it:
 // ModelsTable (/models?view=table) and SummaryTable (/benchmark/[name]).

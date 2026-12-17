@@ -76,9 +76,6 @@
 		vertical-align: middle;
 		box-sizing: border-box;
 	}
-	button.info-dot {
-		cursor: help;
-	}
 	.info-dot:hover,
 	.info-dot:focus-visible {
 		color: var(--ink-strong, var(--text));

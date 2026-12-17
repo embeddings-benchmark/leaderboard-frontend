@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
 	ariaSort,
 	bestPerColumn,
+	benchmarkVersion,
 	buildSlugIndex,
 	dedupeRows,
 	defaultDirFor,
@@ -467,5 +468,19 @@ describe('dedupeRows', () => {
 	it('returns the same array when nothing repeats', () => {
 		const unique = rows.slice(0, 2);
 		expect(dedupeRows(unique, key, 'bench')).toBe(unique);
+	});
+});
+
+describe('benchmarkVersion', () => {
+	it.each([
+		['Chemical', 'v1', 'v1'],
+		['ViDoRe', 'v1&v2', 'v1&v2'],
+		['English', null, null],
+		['ViDoRe V3', 'v3', null],
+		['ViDoRe v3.1', 'v3', 'v3'],
+		['Japanese Lite', 'v1', 'v1'],
+		['ViDoRe', 'v3 Image+Text', 'v3 Image+Text']
+	])('%s (%s) → %s', (displayName, version, want) => {
+		expect(benchmarkVersion({ displayName, version })).toBe(want);
 	});
 });

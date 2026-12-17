@@ -18,7 +18,7 @@
 		const m = row.model;
 		const out = [
 			{ k: 'Type', v: m.modelType },
-			{ k: 'Active params', v: fmtParamsCompact(row.activeParamsB, ' ') },
+			{ k: 'Active parameters', v: fmtParamsCompact(row.activeParamsB, ' ') },
 			{ k: 'Zero-shot', v: fmtZeroShot(row.zeroShotPct) },
 			{ k: 'Embedding dim', v: row.embeddingDim ? fmtInt(row.embeddingDim) : '—' },
 			{ k: 'Max tokens', v: row.maxTokens ? fmtInt(row.maxTokens) : '—' },
@@ -46,6 +46,7 @@
 	import HoverPortal from './HoverPortal.svelte';
 	import ModalityIcon from './ModalityIcon.svelte';
 	import { fmtParetoRange, paretoStatus, type ParetoRange } from '$lib/pareto';
+	import { scoreFn, type ScoreKey } from '$lib/score';
 	import { rowId } from '$lib/format';
 
 	interface Props {
@@ -57,15 +58,18 @@
 		// best pick for, shown in the same row ("Best for 3.6 B–6.9 B active
 		// params" — the row label already says it's Pareto optimal).
 		paretoRanges?: ReadonlyMap<string, ParetoRange>;
+		// The score the frontier was built on (the page's Rank by), so the row
+		// agrees with the table's Pareto tag. Mean (Task) when omitted.
+		scoreKey?: ScoreKey;
 	}
-	let { paretoModels, paretoRanges }: Props = $props();
+	let { paretoModels, paretoRanges, scoreKey }: Props = $props();
 
 	function paretoValue(row: SummaryRow): string {
-		const pareto = paretoStatus(row, paretoModels);
+		const pareto = paretoStatus(row, paretoModels, scoreKey ? scoreFn(scoreKey) : undefined);
 		if (pareto == null) return '—';
 		if (!pareto) return 'No';
 		const range = paretoRanges?.get(rowId(row));
-		return range ? `Best for ${fmtParetoRange(range)} active params` : 'Yes';
+		return range ? `Best for ${fmtParetoRange(range)} active parameters` : 'Yes';
 	}
 
 	type TipState = {
@@ -75,6 +79,7 @@
 		rows: { k: string; v: string }[];
 		modalities: string[];
 		missingModalities: string[];
+		note?: string;
 		x: number;
 		y: number;
 	};
@@ -94,7 +99,13 @@
 	// prop) — drives the mismatch note below the Modalities row. Omit for
 	// contexts with no single well-defined modality set (e.g. the model
 	// catalogue).
-	export function showFor(target: HTMLElement, row: SummaryRow, requiredModalities?: string[]) {
+	// `note`: a closing line, e.g. why the row is unranked.
+	export function showFor(
+		target: HTMLElement,
+		row: SummaryRow,
+		requiredModalities?: string[],
+		note?: string
+	) {
 		const r = target.getBoundingClientRect();
 		const rows = rowsForModel(row);
 		tip = {
@@ -104,6 +115,7 @@
 			rows: paretoModels ? [...rows, { k: 'Pareto optimal', v: paretoValue(row) }] : rows,
 			modalities: modalitiesForModel(row),
 			missingModalities: missingModalities(row.model.modalities, requiredModalities),
+			note,
 			x: r.left + r.width / 2,
 			y: r.bottom
 		};
@@ -143,6 +155,9 @@
 			⚠ Doesn't support {tip.missingModalities.join(', ')} — this benchmark's corpus includes it, so the
 			score may not reflect genuine {tip.missingModalities.join('/')} understanding.
 		</p>
+	{/if}
+	{#if tip.note}
+		<p class="unranked-note">{tip.note}</p>
 	{/if}
 </HoverPortal>
 
@@ -190,5 +205,13 @@
 		font-size: 11px;
 		line-height: 1.4;
 		color: var(--tint-amber-fg);
+	}
+	.unranked-note {
+		margin: 8px 0 0;
+		padding-top: 8px;
+		border-top: 1px solid var(--border);
+		font-size: 11px;
+		line-height: 1.4;
+		color: var(--text-muted);
 	}
 </style>

@@ -98,10 +98,8 @@
 		min-width: 0;
 	}
 	.card-stats dd.metric {
-		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 600;
-		letter-spacing: -0.01em;
 		color: var(--ink-strong);
 		overflow-wrap: anywhere;
 	}
