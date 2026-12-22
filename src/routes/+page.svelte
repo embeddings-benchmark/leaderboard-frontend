@@ -10,8 +10,8 @@
 </script>
 
 <ShareMeta
-	title="Benchmark Overview"
-	description="MTEB Leaderboard home — featured Multilingual / Retrieval / English benchmark winners plus two benchmarks from each of the language, modality, retrieval, and domain-specific sections."
+	title="MTEB Leaderboard: Embedding Model Rankings"
+	description="Compare embedding models on the MTEB (Massive Text Embedding Benchmark) leaderboard: rankings for text, image, audio and video embeddings across languages, retrieval and specialised domains."
 />
 
 <main id="main-content" tabindex="-1" class="page">

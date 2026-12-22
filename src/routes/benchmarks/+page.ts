@@ -59,6 +59,6 @@ async function deriveBenchmarksData(fetchFn?: typeof fetch): Promise<BenchmarksD
 	};
 }
 
-export const load: PageLoad = ({ fetch }) => {
-	return { benchmarks: deriveBenchmarksData(fetch) };
+export const load: PageLoad = ({ data, fetch }) => {
+	return { links: data.links, benchmarks: deriveBenchmarksData(fetch) };
 };

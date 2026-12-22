@@ -304,12 +304,12 @@
 				Click a card to see more about the task and how each model performs on it. To add your task,
 				follow our
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_dataset/"
+					href="https://docs.mteb.org/contributing/adding_a_dataset/"
 					target="_blank"
 					rel="noreferrer">contributor guide</a
 				>. Already have model scores? See the
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/"
+					href="https://docs.mteb.org/contributing/submitting_results/"
 					target="_blank"
 					rel="noreferrer">submitting results guide</a
 				>.

@@ -1,3 +1,5 @@
 # allow crawling everything by default
 User-agent: *
 Allow: /
+
+Sitemap: https://leaderboard.mteb.org/sitemap.xml

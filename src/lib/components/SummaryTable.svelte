@@ -13,7 +13,7 @@
 		},
 		model: {
 			title: 'Model',
-			text: 'Every model with results on at least one task of this benchmark. A model that’s missing may not have been run on it yet: see the [submitting results guide](https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/).'
+			text: 'Every model with results on at least one task of this benchmark. A model that’s missing may not have been run on it yet: see the [submitting results guide](https://docs.mteb.org/contributing/submitting_results/).'
 		},
 		zeroShot: {
 			title: 'Zero-shot %',

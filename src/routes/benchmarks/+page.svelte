@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import type { Benchmark } from '$lib/types';
 	import ActiveFilterStrip, { type Chip } from '$lib/components/ActiveFilterStrip.svelte';
 	import BenchmarkCard from '$lib/components/BenchmarkCard.svelte';
@@ -14,7 +15,7 @@
 	import SkeletonGrid from '$lib/components/SkeletonGrid.svelte';
 	import SortDirIcon from '$lib/components/SortDirIcon.svelte';
 	import ViewModeToggle, { type ViewMode } from '$lib/components/ViewModeToggle.svelte';
-	import { ariaSort, sortIcon } from '$lib/format';
+	import { ariaSort, slug, sortIcon } from '$lib/format';
 	import { createFacetFilter, createFacetGroup } from '$lib/stores/facet-filter.svelte';
 	import type { SortState } from '$lib/stores/sort.svelte';
 	import { getParam, updateUrl } from '$lib/url-state';
@@ -233,12 +234,12 @@
 				Click a card to see more about the benchmark and how each model performs on it. To add your
 				benchmark, follow our
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_benchmark/"
+					href="https://docs.mteb.org/contributing/adding_a_benchmark/"
 					target="_blank"
 					rel="noreferrer">contributor guide</a
 				>. Already have model scores? See the
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/"
+					href="https://docs.mteb.org/contributing/submitting_results/"
 					target="_blank"
 					rel="noreferrer">submitting results guide</a
 				>.
@@ -282,6 +283,11 @@
 
 		{#if !resolved && !loadError}
 			<SkeletonGrid />
+			<ul class="sr-only">
+				{#each data.links as b (b.name)}
+					<li><a href={resolve('/benchmark/[name]', { name: slug(b.name) })}>{b.label}</a></li>
+				{/each}
+			</ul>
 		{:else if loadError}
 			<p class="muted">Failed to load: {loadError}</p>
 		{:else if filteredAll.length === 0}

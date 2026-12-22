@@ -59,7 +59,9 @@ async function expectShareCopiesCurrentUrl(page: Page) {
 
 async function waitForCatalogue(page: Page) {
 	// Wait until at least one real card paints so `filtersSeeded` has flipped.
-	await expect(page.locator('a[href*="/benchmark/"]').first()).toBeVisible({ timeout: 15_000 });
+	await expect(page.locator('a.card-main[href*="/benchmark/"]').first()).toBeVisible({
+		timeout: 15_000
+	});
 }
 
 async function cardCount(page: Page): Promise<number> {

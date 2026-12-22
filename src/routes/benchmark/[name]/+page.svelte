@@ -33,6 +33,7 @@
 	import History from 'lucide-svelte/icons/history';
 	import { foldVersions } from '$lib/versions';
 	import {
+		benchmarkLabel,
 		benchmarkVersion,
 		experimentLabel,
 		apiUrl,
@@ -391,9 +392,9 @@
 </script>
 
 <ShareMeta
-	title={benchmark?.displayName ?? benchmarkName}
+	title={benchmarkLabel(benchmark)}
 	description={benchmark?.description
-		? `${benchmark.tasks.length} tasks, ${benchmark.languages.length} languages, ${filteredSummary?.rows.length ?? '—'} models — ${benchmark.description}`
+		? `${benchmark.tasks.length} tasks, ${benchmark.languages.length} languages, ${filteredSummary?.rows.length ?? benchmark.numModels ?? 0} models — ${benchmark.description}`
 		: `Benchmark on the MTEB Leaderboard.`}
 	entity={{ kind: 'benchmark', name: benchmarkName }}
 	image={benchmark?.icon && isIconUrl(benchmark.icon) ? apiUrl(benchmark.icon) : undefined}

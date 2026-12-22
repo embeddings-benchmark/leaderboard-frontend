@@ -139,7 +139,7 @@
 			</a>
 			<a
 				class="icon-link"
-				href="https://embeddings-benchmark.github.io/mteb/"
+				href="https://docs.mteb.org/"
 				target="_blank"
 				rel="noreferrer"
 				title="Documentation site"
