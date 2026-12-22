@@ -92,6 +92,10 @@ test('benchmark alias route fetches summary with the canonical benchmark name', 
 		'content',
 		new RegExp(`/benchmark/${SLUG}$`)
 	);
+	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+		'href',
+		`https://leaderboard.mteb.org/benchmark/${SLUG}`
+	);
 });
 
 test('an older version shows a notice and a version switcher', async ({ page }) => {

@@ -20,6 +20,7 @@
 	// the workflow env so `svelte-kit sync` emits the type.
 	import { PUBLIC_API_URL } from '$env/static/public';
 	import { modelPath, shareSafeUrl, slug } from '$lib/format';
+	import { CANONICAL_ORIGIN } from '$lib/site';
 
 	interface Props {
 		// Card title. Will be suffixed with " · MTEB Leaderboard" so the brand
@@ -49,7 +50,10 @@
 	}
 	let { title, description, image, entity, twitterCard = 'summary_large_image' }: Props = $props();
 
-	let fullTitle = $derived(`${title} · MTEB Leaderboard`);
+	// The home page leads with the brand, so it gets no suffix.
+	let fullTitle = $derived(
+		title.startsWith('MTEB Leaderboard') ? title : `${title} · MTEB Leaderboard`
+	);
 	// Cap to 200 chars — every major social card truncates around there, and
 	// the per-call slice keeps the meta tag short. Strips newlines too because
 	// some readers (Slack) treat newlines as <br> inside the card body.
@@ -74,10 +78,15 @@
 	});
 	// `url.search` throws while prerendering (it's always empty then anyway).
 	// Elsewhere, encode leftover raw parens: LinkedIn cuts a trailing `)`.
-	let canonicalUrl = $derived(
+	let shareUrl = $derived(
 		entityPath
 			? `${origin}${entityPath}${building ? '' : shareSafeUrl(page.url.search)}`
 			: shareSafeUrl(page.url.href)
+	);
+	// For search engines: one URL per page, without the query (tabs, filters,
+	// pins) and on the same host for the Hugging Face copy of the site.
+	let canonicalUrl = $derived(
+		`${CANONICAL_ORIGIN}${entityPath ?? (page.url.pathname.replace(/\/+$/, '') || '/')}`
 	);
 	// Per-entity hero takes precedence when the caller declares one. The
 	// PNG is served by the mteb FastAPI backend out of its persistent
@@ -116,6 +125,7 @@
 <svelte:head>
 	<title>{fullTitle}</title>
 	<meta name="description" content={desc} />
+	<link rel="canonical" href={canonicalUrl} />
 	<!-- Viewport is normally set once in app.html, but emitting it here too
 	     guarantees every prerendered page declares it without us needing to
 	     remember on a per-route basis. Duplicates collapse to the last value
@@ -130,7 +140,7 @@
 	<meta property="og:site_name" content="MTEB Leaderboard" />
 	<meta property="og:title" content={fullTitle} />
 	<meta property="og:description" content={desc} />
-	<meta property="og:url" content={canonicalUrl} />
+	<meta property="og:url" content={shareUrl} />
 	<!-- Image dimensions + MIME help crawlers (LinkedIn especially) lay
 	     the card out without having to download + inspect the PNG. Every
 	     hero we ship is the standard 1200 × 630 OG box. -->

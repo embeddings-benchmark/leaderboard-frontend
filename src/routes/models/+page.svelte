@@ -300,12 +300,12 @@
 				Click a card to see more about the model and how it performs on each benchmark. To add your
 				model, follow our
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/adding_a_model/"
+					href="https://docs.mteb.org/contributing/adding_a_model/"
 					target="_blank"
 					rel="noreferrer">contributor guide</a
 				>. Already have model scores? See the
 				<a
-					href="https://embeddings-benchmark.github.io/mteb/contributing/submitting_results/"
+					href="https://docs.mteb.org/contributing/submitting_results/"
 					target="_blank"
 					rel="noreferrer">submitting results guide</a
 				>.
